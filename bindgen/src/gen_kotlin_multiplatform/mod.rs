@@ -25,6 +25,7 @@ mod callback_interface;
 mod compounds;
 mod custom;
 mod enum_;
+mod js;
 mod miscellany;
 mod object;
 mod player;
