@@ -34,3 +34,72 @@ pub fn stage_wasm(input: &Utf8Path, output: &Utf8Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+mod test {
+    use super::*;
+    use walrus::{ExportItem, Module, RefType};
+
+    fn staged(module: &mut Module) -> Module {
+        let dir = camino_tempdir();
+        let input = dir.join("in.wasm");
+        let output = dir.join("out.wasm");
+        fs::write(&input, module.emit_wasm()).unwrap();
+        stage_wasm(&input, &output).unwrap();
+        Module::from_file(output.as_std_path()).unwrap()
+    }
+
+    fn camino_tempdir() -> camino::Utf8PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "oxikt-stage-wasm-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        camino::Utf8PathBuf::from_path_buf(dir).unwrap()
+    }
+
+    #[test]
+    fn the_function_table_is_exported_without_a_maximum() {
+        let mut module = Module::default();
+        module.tables.add_local(false, 1, Some(1), RefType::FUNCREF);
+
+        let staged = staged(&mut module);
+
+        let table = staged.tables.main_function_table().unwrap().unwrap();
+        assert_eq!(staged.tables.get(table).maximum, None);
+        let export = staged
+            .exports
+            .iter()
+            .find(|e| e.name == TABLE_EXPORT)
+            .unwrap();
+        assert!(matches!(export.item, ExportItem::Table(t) if t == table));
+    }
+
+    #[test]
+    fn an_exported_table_is_not_exported_twice() {
+        let mut module = Module::default();
+        let table = module.tables.add_local(false, 1, None, RefType::FUNCREF);
+        module.exports.add(TABLE_EXPORT, table);
+
+        let staged = staged(&mut module);
+
+        assert_eq!(
+            staged
+                .exports
+                .iter()
+                .filter(|e| e.name == TABLE_EXPORT)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_module_without_a_function_table_is_left_alone() {
+        let mut module = Module::default();
+
+        let staged = staged(&mut module);
+
+        assert!(staged.tables.main_function_table().unwrap().is_none());
+        assert_eq!(staged.exports.iter().count(), 0);
+    }
+}
