@@ -100,6 +100,12 @@ kotlin {
             implementation(libs.androidx.annotation)
         }
 
+        jsMain.dependencies {
+            api(npm("@ubjs/wasm", libs.versions.ubjs.wasm.get()))
+            // A peer dependency of the player, which imports it at runtime.
+            api(npm("@ubjs/core", libs.versions.ubjs.core.get()))
+        }
+
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.test.runner)
         }
