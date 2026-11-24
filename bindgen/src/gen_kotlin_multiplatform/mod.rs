@@ -1215,6 +1215,25 @@ mod filters {
         Ok(KotlinCodeOracle.ffi_type_label(type_, ci))
     }
 
+    /// An expression converting the Kotlin FFI value `expr` to the JS value the wasm player takes.
+    #[askama::filter_fn]
+    pub fn js_lower<S: AsRef<str>>(
+        type_: &FfiType,
+        _: &dyn askama::Values,
+        expr: S,
+    ) -> Result<String, askama::Error> {
+        Ok(super::js::lower(type_, expr.as_ref()))
+    }
+
+    /// The Kotlin function type of the JS function the wasm player calls for a callback.
+    #[askama::filter_fn]
+    pub fn js_callback_type(
+        callback: &FfiCallbackFunction,
+        _: &dyn askama::Values,
+    ) -> Result<String, askama::Error> {
+        Ok(super::js::callback_type(callback))
+    }
+
     #[askama::filter_fn]
     pub fn is_callback(type_: &FfiType, _: &dyn askama::Values) -> Result<bool, askama::Error> {
         Ok(matches!(type_, FfiType::Callback(_)))
