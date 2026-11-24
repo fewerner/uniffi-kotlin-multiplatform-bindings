@@ -27,6 +27,7 @@ mod custom;
 mod enum_;
 mod miscellany;
 mod object;
+mod player;
 mod primitives;
 mod record;
 mod variant;
