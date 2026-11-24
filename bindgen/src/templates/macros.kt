@@ -156,6 +156,52 @@
 
 {%- macro call_async(callable) -%}
     {{- callable|reject_async_borrowed_bytes -}}
+{%- if module_name == "js" -%}
+    {#- The player runs the poll loop: its entry starts the future, drives it to completion and
+        resolves with the completed value, so the call is one round trip to the player. -#}
+    uniffiRustCallAsyncEntry(
+        { uniffiCallStatus, uniffiSignal ->
+{%- match callable.self_type() %}
+{%- when Some(Type::Object { .. }) %}
+            callWithHandle { thisHandle ->
+                UniffiLib.INSTANCE.{{ callable.ffi_func().name() }}(
+                    thisHandle,
+                    {% call arg_list_lowered(callable) %}{% endcall %}
+                    uniffiCallStatus,
+                    uniffiSignal,
+                )
+            }
+{%- when Some(self_type) %}
+            UniffiLib.INSTANCE.{{ callable.ffi_func().name() }}(
+                {{ self_type|lower_fn }}(uniffiSelf),
+                {% call arg_list_lowered(callable) %}{% endcall %}
+                uniffiCallStatus,
+                uniffiSignal,
+            )
+{%- when None %}
+            UniffiLib.INSTANCE.{{ callable.ffi_func().name() }}(
+                {% call arg_list_lowered(callable) %}{% endcall %}
+                uniffiCallStatus,
+                uniffiSignal,
+            )
+{%- endmatch %}
+        },
+        // lift function
+        {%- match callable.return_type() %}
+        {%- when Some(return_type) %}
+        { {{ return_type|lift_fn }}(it) },
+        {%- when None %}
+        { _ -> },
+        {% endmatch %}
+        // Error FFI converter
+        {%- match callable.throws_type() %}
+        {%- when Some(e) %}
+        {{ e|type_name(ci) }}ErrorHandler,
+        {%- when None %}
+        UniffiNullRustCallStatusErrorHandler,
+        {%- endmatch %}
+    )
+{%- else -%}
     uniffiRustCallAsync(
 {%- match callable.self_type() %}
 {%- when Some(Type::Object { .. }) %}
@@ -192,6 +238,7 @@
         UniffiNullRustCallStatusErrorHandler,
         {%- endmatch %}
     )
+{%- endif %}
 {%- endmacro %}
 
 {%- macro arg_list_lowered(func) %}
