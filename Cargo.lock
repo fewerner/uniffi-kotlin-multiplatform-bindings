@@ -1435,6 +1435,7 @@ dependencies = [
  "home",
  "paste",
  "serde",
+ "serde_json",
  "smawk",
  "textwrap",
  "toml",
