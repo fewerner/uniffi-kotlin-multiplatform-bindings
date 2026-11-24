@@ -91,3 +91,71 @@ pub fn callback_type(callback: &FfiCallbackFunction) -> String {
     format!("({args}) -> {ret}")
 }
 
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn sixty_four_bit_values_cross_as_big_ints() {
+        assert_eq!(lower(&FfiType::Handle, "h"), "h.uniffiToBigInt()");
+        assert_eq!(lower(&FfiType::UInt64, "n"), "n.uniffiToBigInt()");
+        assert_eq!(
+            lift(Some(&FfiType::Int64), "r").unwrap(),
+            "uniffiJsToLong(r)"
+        );
+    }
+
+    #[test]
+    fn buffers_cross_as_byte_arrays() {
+        assert_eq!(
+            lower(&FfiType::RustBuffer(None), "b"),
+            "b.uniffiToUint8Array()"
+        );
+        assert_eq!(
+            lift(Some(&FfiType::RustBuffer(None)), "r").unwrap(),
+            "uniffiJsToRustBuffer(r)"
+        );
+    }
+
+    #[test]
+    fn statuses_cross_as_the_players_object() {
+        assert_eq!(lower(&FfiType::RustCallStatus, "s"), "s.jsObject");
+    }
+
+    #[test]
+    fn functions_without_a_return_value_need_no_lifting() {
+        assert_eq!(lift(None, "call()").unwrap(), "call()");
+    }
+
+    fn callback(udl: &str, name: &str) -> FfiCallbackFunction {
+        use uniffi_bindgen::interface::{ComponentInterface, FfiDefinition};
+        let mut ci = ComponentInterface::from_webidl(udl, "probe").unwrap();
+        ci.derive_ffi_funcs().unwrap();
+        let found = ci
+            .ffi_definitions()
+            .find_map(|d| match d {
+                FfiDefinition::CallbackFunction(c) if c.name() == name => Some(c),
+                _ => None,
+            })
+            .unwrap();
+        found
+    }
+
+    #[test]
+    fn vtable_methods_take_js_values_and_return_the_players_result() {
+        let udl = "namespace probe {}; callback interface Logger { void log(string message); };";
+        assert_eq!(
+            callback_type(&callback(udl, "CallbackInterfaceLoggerMethod0")),
+            "(kotlin.js.JsBigInt, org.khronos.webgl.Uint8Array) -> dynamic"
+        );
+        assert_eq!(
+            callback_type(&callback(udl, "CallbackInterfaceClone")),
+            "(kotlin.js.JsBigInt) -> kotlin.js.JsBigInt"
+        );
+    }
+
+    #[test]
+    fn struct_returns_are_rejected() {
+        assert!(lift(Some(&FfiType::Struct("S".to_owned())), "r").is_err());
+    }
+}
