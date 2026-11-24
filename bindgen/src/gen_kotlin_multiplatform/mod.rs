@@ -320,6 +320,8 @@ pub struct MultiplatformBindings {
     pub jvm: String,
     pub android: String,
     pub native: String,
+    /// `None` for the runtime's own bindings.
+    pub js: Option<String>,
     pub headers: NativeHeaderBindings,
 }
 
@@ -349,6 +351,15 @@ pub fn generate_bindings(
         .render()
         .context("failed to render Kotlin/Native bindings")?;
 
+    #[cfg(not(feature = "runtime"))]
+    let js = Some(
+        JsKotlinWrapper::new("js", config.clone(), ci)
+            .render()
+            .context("failed to render Kotlin/JS bindings")?,
+    );
+    #[cfg(feature = "runtime")]
+    let js = None;
+
     let namespace_header = HeaderKotlinWrapper::new(config.clone(), ci)
         .render()
         .context("failed to render Kotlin/Native header")?;
@@ -367,6 +378,7 @@ pub fn generate_bindings(
         jvm,
         android,
         native,
+        js,
         headers,
     })
 }
@@ -654,6 +666,108 @@ kotlin_wrapper!(
     NativeTypeRenderer,
     "runtime/native/wrapper.kt"
 );
+
+// The runtime's own bindings have no JS part: on JS it allocates nothing through its crate.
+#[cfg(not(feature = "runtime"))]
+kotlin_type_renderer!(JsTypeRenderer, "generic/js/Types.kt");
+#[cfg(not(feature = "runtime"))]
+kotlin_wrapper!(JsKotlinWrapper, JsTypeRenderer, "generic/js/wrapper.kt");
+
+// What the JS templates need on top of the other wrappers.
+#[cfg(not(feature = "runtime"))]
+impl JsKotlinWrapper<'_> {
+    /// The FFI functions the JS bindings call. The player manages `RustBuffer`s itself,
+    /// so the `rustbuffer_*` exports are left out.
+    pub fn js_ffi_functions(&self) -> Vec<FfiFunction> {
+        self.ci
+            .iter_ffi_function_definitions()
+            .filter(|f| !player::is_rust_buffer_function(self.ci, f))
+            .collect()
+    }
+
+    /// The player's signature table, as the contents of a Kotlin raw string.
+    pub fn js_player_definitions(&self) -> askama::Result<String> {
+        let table =
+            player::player_definitions(self.ci).map_err(|e| uniffi_bindgen::to_askama_error(&e))?;
+        // Raw strings still expand templates; UniFFI's names never contain `$`, but be safe.
+        Ok(table.replace('$', "${'$'}"))
+    }
+
+    /// The Kotlin return type of `func` in `UniffiLib`.
+    ///
+    /// The entry of a function that starts a future returns a promise of the completed value.
+    pub fn js_return_type(&self, func: &FfiFunction) -> String {
+        let value = |ret: Option<&FfiType>| match ret {
+            Some(ret) => KotlinCodeOracle.ffi_type_label_by_value(ret, self.ci),
+            None => "Unit".to_owned(),
+        };
+        match self.js_delivery(func) {
+            JsDelivery::AsyncEntry(entry) => {
+                format!("kotlin.js.Promise<{}>", value(entry.ret.as_ref()))
+            }
+            JsDelivery::Direct => value(func.return_type()),
+        }
+    }
+
+    /// Whether `func`'s player entry starts a future, and so also takes the call status and an
+    /// abort signal.
+    pub fn js_is_async_entry(&self, func: &FfiFunction) -> bool {
+        matches!(self.js_delivery(func), JsDelivery::AsyncEntry(_))
+    }
+
+    /// The call of `func` through the registered player module `raw`, converting its
+    /// arguments and return value.
+    pub fn js_ffi_call(&self, func: &FfiFunction) -> askama::Result<String> {
+        let mut args: Vec<String> = func
+            .arguments()
+            .iter()
+            .map(|a| js::lower(&a.type_(), &KotlinCodeOracle.var_name(a.name())))
+            .collect();
+        let delivery = self.js_delivery(func);
+        let is_async_entry = matches!(delivery, JsDelivery::AsyncEntry(_));
+        if func.has_rust_call_status_arg() || is_async_entry {
+            args.push(js::lower(&FfiType::RustCallStatus, "uniffiCallStatus"));
+        }
+        if is_async_entry {
+            args.push("uniffiSignal".to_owned());
+        }
+        let call = format!("raw.{}({})", func.name(), args.join(", "));
+        let to_askama = |e: anyhow::Error| uniffi_bindgen::to_askama_error(&e);
+        // A buffer a synchronous call returns is a view of wasm memory, which is copied out and
+        // freed right away. The completed value of an async call is a copy already.
+        let lift_sync = |expr: &str| match func.return_type() {
+            Some(FfiType::RustBuffer(_)) => Ok(format!("uniffiTakeRustBuffer(raw, {expr})")),
+            ret => js::lift(ret, expr),
+        };
+        match delivery {
+            JsDelivery::Direct => lift_sync(&call).map_err(to_askama),
+            JsDelivery::AsyncEntry(entry) => {
+                let lift = match &entry.ret {
+                    Some(ret) => js::lift(Some(ret), "value").map_err(to_askama)?,
+                    None => "Unit".to_owned(),
+                };
+                Ok(format!(
+                    "{call}.unsafeCast<kotlin.js.Promise<Any?>>().then {{ value -> {lift} }}"
+                ))
+            }
+        }
+    }
+
+    fn js_delivery(&self, func: &FfiFunction) -> JsDelivery {
+        if let Some(entry) = player::async_entries(self.ci).remove(func.name()) {
+            return JsDelivery::AsyncEntry(entry);
+        }
+        JsDelivery::Direct
+    }
+}
+
+/// How the JS bindings get the result of a call into Rust.
+enum JsDelivery {
+    /// The player's entry returns the result.
+    Direct,
+    /// The player's entry runs the future and returns a promise of its completed value.
+    AsyncEntry(player::AsyncEntry),
+}
 
 #[derive(Template)]
 #[template(syntax = "c", escape = "none", path = "generic/headers/wrapper.h")]
