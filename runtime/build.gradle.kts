@@ -41,6 +41,18 @@ kotlin {
     linuxX64()
     linuxArm64()
 
+    js {
+        // The wasm player is published as ES modules.
+        useEsModules()
+        browser {
+            testTask {
+                useKarma {
+                    useChromeHeadless()
+                }
+            }
+        }
+    }
+
     if (RustHost.Platform.MacOS.isCurrent) {
         listOf(
             iosArm64(),
