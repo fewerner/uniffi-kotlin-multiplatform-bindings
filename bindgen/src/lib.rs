@@ -12,6 +12,7 @@ use fs_err as fs;
 use uniffi_bindgen::{BindingGenerator, Component, ComponentInterface, GenerationSettings};
 
 mod gen_kotlin_multiplatform;
+pub mod wasm;
 use gen_kotlin_multiplatform::{generate_bindings, Config};
 
 use crate::gen_kotlin_multiplatform::NativeHeaderBindings;

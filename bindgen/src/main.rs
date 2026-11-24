@@ -50,6 +50,11 @@ struct Cli {
     /// Path to the UDL file, or cdylib if `library-mode` is specified.
     source: Utf8PathBuf,
 
+    /// Instead of generating bindings, prepare the `.wasm` given as the source for the wasm
+    /// player, and write it here.
+    #[clap(long)]
+    stage_wasm: Option<Utf8PathBuf>,
+
     /// Whether we should exclude dependencies when running "cargo metadata".
     /// This will mean external types may not be resolved if they are implemented in crates
     /// outside of this workspace.
@@ -101,7 +106,12 @@ fn main() -> anyhow::Result<()> {
         try_format_code,
         metadata_no_deps,
         package_name,
+        stage_wasm,
     } = Cli::parse();
+
+    if let Some(output) = stage_wasm {
+        return uniffi_bindgen_kotlin_multiplatform::wasm::stage_wasm(&source, &output);
+    }
 
     let package_name_override = package_name
         .map(|package_name| -> anyhow::Result<_> {
