@@ -260,3 +260,209 @@ fn type_desc(ffi_type: &FfiType) -> Value {
     }
 }
 
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn table(udl: &str) -> Value {
+        let mut ci = ComponentInterface::from_webidl(udl, "probe").unwrap();
+        ci.derive_ffi_funcs().unwrap();
+        serde_json::from_str(&player_definitions(&ci).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn rust_buffer_exports_are_symbols_not_functions() {
+        let table = table("namespace probe {};");
+        assert_eq!(
+            table["symbols"],
+            json!({
+                "rustbuffer_alloc": "ffi_probe_rustbuffer_alloc",
+                "rustbuffer_free": "ffi_probe_rustbuffer_free",
+                "rustbuffer_from_bytes": "ffi_probe_rustbuffer_from_bytes",
+            })
+        );
+        let functions = table["functions"].as_object().unwrap();
+        assert!(
+            functions.keys().all(|name| !name.contains("rustbuffer")),
+            "{:?}",
+            functions.keys()
+        );
+    }
+
+    /// UniFFI defines the `rust_future_*` exports for every crate, so only their continuation is
+    /// reachable without callback interfaces.
+    #[test]
+    fn unused_builtins_are_left_out() {
+        let table = table(
+            r#"
+            namespace probe {
+                i16 get();
+            };
+        "#,
+        );
+        let callbacks: Vec<&String> = table["callbacks"].as_object().unwrap().keys().collect();
+        assert_eq!(callbacks, ["RustFutureContinuationCallback"]);
+        assert_eq!(table["structs"], json!({}));
+    }
+
+    #[test]
+    fn functions_list_their_ffi_signature() {
+        let table = table(
+            r#"
+            namespace probe {
+                i64 count(string text, u8 limit);
+            };
+        "#,
+        );
+        assert_eq!(
+            table["functions"]["uniffi_probe_fn_func_count"],
+            json!({
+                "args": [{ "tag": "RustBuffer" }, { "tag": "UInt8" }],
+                "ret": { "tag": "Int64" },
+                "hasRustCallStatus": true,
+            })
+        );
+        assert_eq!(
+            table["functions"]["ffi_probe_uniffi_contract_version"],
+            json!({ "args": [], "ret": { "tag": "UInt32" }, "hasRustCallStatus": false })
+        );
+    }
+
+    /// The player runs the poll loop, so a call is one round trip to the player.
+    #[test]
+    fn async_functions_name_the_exports_the_player_polls_their_futures_with() {
+        let table = table(
+            r#"
+            namespace probe {
+                [Async]
+                u32 later();
+            };
+        "#,
+        );
+        assert_eq!(
+            table["functions"]["uniffi_probe_fn_func_later"],
+            json!({
+                "args": [],
+                "ret": { "tag": "Handle" },
+                "hasRustCallStatus": false,
+                "async": {
+                    "poll": "ffi_probe_rust_future_poll_u32",
+                    "cancel": "ffi_probe_rust_future_cancel_u32",
+                    "complete": "ffi_probe_rust_future_complete_u32",
+                    "free": "ffi_probe_rust_future_free_u32",
+                    "ret": { "tag": "UInt32" },
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn async_methods_without_a_result_complete_to_void() {
+        let table = table(
+            r#"
+            namespace probe {};
+            interface Probe {
+                constructor();
+                [Async]
+                void wait();
+            };
+        "#,
+        );
+        assert_eq!(
+            table["functions"]["uniffi_probe_fn_method_probe_wait"]["async"],
+            json!({
+                "poll": "ffi_probe_rust_future_poll_void",
+                "cancel": "ffi_probe_rust_future_cancel_void",
+                "complete": "ffi_probe_rust_future_complete_void",
+                "free": "ffi_probe_rust_future_free_void",
+                "ret": { "tag": "Void" },
+            })
+        );
+    }
+
+    #[test]
+    fn sync_functions_have_no_async_entry() {
+        let table = table(
+            r#"
+            namespace probe {
+                u32 now();
+            };
+        "#,
+        );
+        assert!(table["functions"]["uniffi_probe_fn_func_now"].get("async").is_none());
+    }
+
+    #[test]
+    fn vtable_methods_return_through_out_return() {
+        let table = table(
+            r#"
+            namespace probe {};
+
+            callback interface Logger {
+                void log(string message);
+                u32 count();
+            };
+        "#,
+        );
+        assert_eq!(
+            table["callbacks"]["CallbackInterfaceLoggerMethod0"],
+            json!({
+                "args": [{ "tag": "UInt64" }, { "tag": "RustBuffer" }],
+                "ret": { "tag": "Void" },
+                "hasRustCallStatus": true,
+                "outReturn": true,
+            })
+        );
+        assert_eq!(
+            table["callbacks"]["CallbackInterfaceLoggerMethod1"],
+            json!({
+                "args": [{ "tag": "UInt64" }],
+                "ret": { "tag": "UInt32" },
+                "hasRustCallStatus": true,
+                "outReturn": true,
+            })
+        );
+        assert_eq!(
+            table["structs"]["VTableCallbackInterfaceLogger"],
+            json!([
+                { "name": "uniffi_free", "type": { "tag": "Callback", "name": "CallbackInterfaceFree" } },
+                { "name": "uniffi_clone", "type": { "tag": "Callback", "name": "CallbackInterfaceClone" } },
+                { "name": "log", "type": { "tag": "Callback", "name": "CallbackInterfaceLoggerMethod0" } },
+                { "name": "count", "type": { "tag": "Callback", "name": "CallbackInterfaceLoggerMethod1" } },
+            ])
+        );
+        assert_eq!(
+            table["functions"]["uniffi_probe_fn_init_callback_vtable_logger"]["args"],
+            json!([{ "tag": "Reference", "inner": { "tag": "Struct", "name": "VTableCallbackInterfaceLogger" } }])
+        );
+    }
+
+    #[test]
+    fn async_vtable_methods_return_their_dropped_callback() {
+        let table = table(
+            r#"
+            namespace probe {};
+
+            [Trait, WithForeign]
+            interface Fetcher {
+                [Async]
+                string fetch(string key);
+            };
+        "#,
+        );
+        assert_eq!(
+            table["callbacks"]["CallbackInterfaceFetcherMethod0"],
+            json!({
+                "args": [
+                    { "tag": "UInt64" },
+                    { "tag": "RustBuffer" },
+                    { "tag": "Callback", "name": "ForeignFutureCompleteRustBuffer" },
+                    { "tag": "UInt64" },
+                ],
+                "ret": { "tag": "Struct", "name": "ForeignFutureDroppedCallbackStruct" },
+                "hasRustCallStatus": false,
+                "outReturn": true,
+            })
+        );
+    }
+}
