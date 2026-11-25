@@ -112,6 +112,14 @@ enum class BuildTarget(
         targetName = "iosSimulatorArm64",
         debugTargets = listOf(RustTarget.Aarch64AppleIosSimulator),
         releaseTargets = listOf(RustTarget.Aarch64AppleIosSimulator)
+    ),
+
+    // Kotlin/JS, calling the crate's `.wasm` through the wasm player.
+    Js(
+        sourceSetName = "jsMain",
+        targetName = "js",
+        debugTargets = listOf(RustTarget.Wasm32UnknownUnknown),
+        releaseTargets = listOf(RustTarget.Wasm32UnknownUnknown),
     );
 
     enum class RustTarget(
@@ -307,8 +315,8 @@ enum class BuildTarget(
 
     /**
      * Whether the rust library is loaded dynamically at runtime (jvm and android go
-     * through JNA/JNI and ship a shared object) or linked statically into the binary
-     * (Kotlin/Native, through cinterop).
+     * through JNA/JNI and ship a shared object, Kotlin/JS opens the `.wasm`) or linked
+     * statically into the binary (Kotlin/Native, through cinterop).
      *
      * This replaces the former `useDynamicLib` constructor parameter, which no enum
      * constant ever set - so `useDynamicLib == true` was dead and every target silently
@@ -316,7 +324,7 @@ enum class BuildTarget(
      */
     val usesDynamicLibrary: Boolean
         get() = when (this) {
-            Jvm, Android, AndroidLocal -> true
+            Jvm, Android, AndroidLocal, Js -> true
             else -> false
         }
 
