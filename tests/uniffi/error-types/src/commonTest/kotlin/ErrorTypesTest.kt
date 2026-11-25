@@ -57,6 +57,8 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.Exception.Oops: ",
                 "error_types.Exception\$Oops: ",
+                // Kotlin/JS has no qualified class names.
+                "Oops",
             )
         }
 
@@ -66,6 +68,7 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.Exception.Value: value=value",
                 "error_types.Exception\$Value: value=value",
+                "Value: value=value",
             )
         }
 
@@ -75,6 +78,7 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.Exception.IntValue: value=2",
                 "error_types.Exception\$IntValue: value=2",
+                "IntValue: value=2",
             )
         }
 
@@ -84,6 +88,7 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.Exception.FlatInnerException: error=error_types.FlatInner.CaseA: inner",
                 "error_types.Exception\$FlatInnerException: error=error_types.FlatInner\$CaseA: inner",
+                "FlatInnerException: error=CaseA: inner",
             )
         }
 
@@ -93,6 +98,7 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.Exception.FlatInnerException: error=error_types.FlatInner.CaseB: NonUniffiTypeValue: value",
                 "error_types.Exception\$FlatInnerException: error=error_types.FlatInner\$CaseB: NonUniffiTypeValue: value",
+                "FlatInnerException: error=CaseB: NonUniffiTypeValue: value",
             )
         }
 
@@ -102,6 +108,8 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.Exception.InnerException: error=error_types.Inner.CaseA: v1=inner",
                 "error_types.Exception\$InnerException: error=error_types.Inner\$CaseA: v1=inner",
+                // Kotlin/JS renames one of the two nested classes called `CaseA` to keep them apart.
+                "InnerException: error=CaseA_0: v1=inner",
             )
         }
 
@@ -111,6 +119,8 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.TupleException.Oops: v1=oops",
                 "error_types.TupleException\$Oops: v1=oops",
+                // Renamed to keep it apart from `Exception.Oops`, as above.
+                "Oops_0: v1=oops",
             )
         }
 
@@ -120,6 +130,8 @@ class ErrorTypesTest {
             e.toString() shouldBeIn setOf(
                 "error_types.TupleException.Value: v1=1",
                 "error_types.TupleException\$Value: v1=1",
+                // Renamed to keep it apart from `Exception.Value`.
+                "Value_0: v1=1",
             )
         }
 
