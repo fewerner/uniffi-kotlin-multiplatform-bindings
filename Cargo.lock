@@ -1120,6 +1120,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-kmm-fixture-async-callbacks"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "thiserror 1.0.69",
+ "uniffi",
+ "uniffi-runtime-wasm",
+]
+
+[[package]]
 name = "uniffi-kmm-fixture-borrowed-bytes"
 version = "0.1.0"
 dependencies = [

@@ -28,6 +28,7 @@ rootProject.name = "oxikt"
 include(":runtime")
 
 include(":tests:runtime")
+include(":tests:uniffi:async-callbacks")
 include(":tests:uniffi:borrowed-bytes")
 include(":tests:uniffi:callbacks")
 include(":tests:uniffi:chronological")
