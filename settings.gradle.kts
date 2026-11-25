@@ -62,6 +62,7 @@ include(":tests:uniffi:simple-iface")
 include(":tests:uniffi:struct-default-values")
 include(":tests:uniffi:trait-methods")
 include(":tests:uniffi:type-limits")
+include(":tests:uniffi:wasm-bindgen")
 
 include(":examples:custom-types")
 include(":examples:quickstart")

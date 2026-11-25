@@ -43,6 +43,7 @@ members = [
     "tests/uniffi/struct-default-values",
     "tests/uniffi/trait-methods",
     "tests/uniffi/type-limits",
+    "tests/uniffi/wasm-bindgen",
 
     "examples/custom-types",
     "examples/quickstart",
