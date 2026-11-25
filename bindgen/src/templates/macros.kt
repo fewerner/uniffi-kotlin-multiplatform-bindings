@@ -91,8 +91,11 @@
         (identical) annotation on an override of a commonMain interface as a mismatched
         '@Throws' filter (https://youtrack.jetbrains.com/issue/KT-88548), and annotating the
         commonMain `expect` instead would only move the problem to the native `actual`, which
-        must then repeat it. Native overrides inherit the filter from the interface anyway. #}
-    {%-         if !func_decl.contains("override") || module_name == "jvm" || module_name == "android" %}
+        must then repeat it. Native overrides inherit the filter from the interface anyway.
+
+        Kotlin/JS has no checked exceptions. `@Throws` is an optional expectation in common code
+        with no actual on JS, so jsMain can't use it, and the JS bindings leave it off. #}
+    {%-         if module_name != "js" && (!func_decl.contains("override") || module_name == "jvm" || module_name == "android") %}
     @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
     {%-         endif %}
     {%-     else -%}
@@ -127,8 +130,11 @@
         (identical) annotation on an override of a commonMain interface as a mismatched
         '@Throws' filter (https://youtrack.jetbrains.com/issue/KT-88548), and annotating the
         commonMain `expect` instead would only move the problem to the native `actual`, which
-        must then repeat it. Native overrides inherit the filter from the interface anyway. #}
-    {%-         if !func_decl.contains("override") || module_name == "jvm" || module_name == "android" %}
+        must then repeat it. Native overrides inherit the filter from the interface anyway.
+
+        Kotlin/JS has no checked exceptions. `@Throws` is an optional expectation in common code
+        with no actual on JS, so jsMain can't use it, and the JS bindings leave it off. #}
+    {%-         if module_name != "js" && (!func_decl.contains("override") || module_name == "jvm" || module_name == "android") %}
     @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
     {%-         endif %}
     {%-     else -%}
