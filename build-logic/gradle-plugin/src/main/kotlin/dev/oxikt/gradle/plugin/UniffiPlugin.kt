@@ -251,10 +251,11 @@ class UniffiPlugin : Plugin<Project> {
                             task.bindgen.set(installBindgenTask.flatMap { it.bindgenBinPath })
                             task.bindgenReadyFile.set(installBindgenTask.flatMap { it.bindgenReadyFile })
                             task.wasmFile.set(wasmLibrary)
+                            task.outputDirectory.convention(project.layout.buildDirectory.dir("$PREFIX/wasm"))
                             task.outputFile.convention(
-                                project.layout.buildDirectory.file(
-                                    cargoInfo.libraryName.map { "$PREFIX/wasm/${rustTarget.dynamicLibraryName(it)}" }
-                                )
+                                task.outputDirectory.zip(cargoInfo.libraryName) { directory, name ->
+                                    directory.file(rustTarget.dynamicLibraryName(name)!!)
+                                }
                             )
                         }
                         project.configureJsTarget(
