@@ -29,7 +29,13 @@
 {#- `Runnable` is implicit on the JVM only; the cleaner itself lives in the runtime #}
 {{- self.add_import("kotlinx.coroutines.Runnable") }}
 {% include "generic/ffi/ObjectTemplate.kt" %}
-{#- TODO: trait interfaces implemented in Kotlin (`obj.has_callback_interface()`) need the vtable plumbing. #}
+{%- let obj = ci|get_object_definition(name) %}
+{%- if obj.has_callback_interface() %}
+{%- let vtable = obj.vtable().expect("trait interface should have a vtable") %}
+{%- let vtable_methods = obj.vtable_methods() %}
+{%- let ffi_init_callback = obj.ffi_init_callback() %}
+{% include "CallbackInterfaceImpl.kt" %}
+{%- endif %}
 
 {%- when Type::Record { name, module_path } %}
 {% include "generic/ffi/RecordTemplate.kt" %}
@@ -47,7 +53,7 @@
 {% include "generic/ffi/SetTemplate.kt" %}
 
 {%- when Type::CallbackInterface { module_path, name } %}
-{#- TODO: callback interfaces need the vtable plumbing. #}
+{% include "CallbackInterfaceTemplate.kt" %}
 
 {%- when Type::Custom { module_path, name, builtin } %}
 {% include "generic/ffi/CustomTypeTemplate.kt" %}
