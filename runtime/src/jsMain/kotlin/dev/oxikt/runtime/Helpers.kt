@@ -94,3 +94,15 @@ inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
         }
     }
 }
+
+/**
+ * What a vtable method with a call status returns to the player: `{ pointee: value }` if the call
+ * succeeded, with [pointee] the lowered return value or `undefined`, otherwise the status itself,
+ * whose nonzero `code` tells the player to pass it on to Rust instead.
+ */
+fun uniffiJsResult(status: UniffiRustCallStatus, pointee: dynamic): dynamic {
+    if (!status.isSuccess()) return status.jsObject
+    val result: dynamic = js("({})")
+    result.pointee = pointee
+    return result
+}
