@@ -175,6 +175,17 @@ mod test {
     }
 
     #[test]
+    fn only_imports_from_the_placeholder_need_wasm_bindgen() {
+        let mut module = Module::default();
+        let ty = module.types.add(&[], &[]);
+        module.add_import_func("env", "__wbindgen_placeholder__", ty);
+        assert!(!needs_wasm_bindgen(&module), "the name alone mustn't count");
+
+        module.add_import_func(WASM_BINDGEN_PLACEHOLDER, "__wbg_abs", ty);
+        assert!(needs_wasm_bindgen(&module));
+    }
+
+    #[test]
     fn a_module_without_a_function_table_is_left_alone() {
         let mut module = Module::default();
 
