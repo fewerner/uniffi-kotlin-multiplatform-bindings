@@ -39,6 +39,15 @@ abstract class UniffiExtension @Inject internal constructor(private val objects:
 		objects.property(Boolean::class.javaObjectType).convention(true)
 
 	/**
+	 * Build the crate for wasm32 and wire the Kotlin/JS bindings into a `js` target, if there is one.
+	 *
+	 * It's read when the `js` target is added, so `uniffi { }` has to come before it. The runtime
+	 * turns this off for its own `js` target, which needs neither. Default: true
+	 */
+	val configureJsTarget: Property<Boolean> =
+		objects.property(Boolean::class.javaObjectType).convention(true)
+
+	/**
 	 * Whether bindings for external crates should be generated. Default: false
 	 */
 	val generateBindingsForExternalCrates: Property<Boolean> =
