@@ -22,6 +22,9 @@ uniffi {
 
     addRuntime = false
 
+    // On JS the runtime has no library of its own: it calls each crate's `.wasm` through the player.
+    configureJsTarget = false
+
     generateFromLibrary()
 }
 
