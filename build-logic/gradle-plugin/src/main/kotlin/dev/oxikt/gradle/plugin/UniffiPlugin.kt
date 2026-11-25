@@ -51,6 +51,7 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
+import org.jetbrains.kotlin.gradle.targets.js.testing.karma.KotlinKarma
 import java.io.File
 import java.util.concurrent.Callable
 
@@ -845,8 +846,22 @@ class UniffiPlugin : Plugin<Project> {
             task.cdylibName.set(cdylibName)
             task.wasmFileName.set(wasmFile.map { it.asFile.name })
             task.outputDirectory.convention(layout.buildDirectory.dir("$PREFIX/jsTestSetup"))
+            task.projectKarmaConfig.from(fileTree(layout.projectDirectory.dir("karma.config.d")))
+            task.karmaConfigDirectory.convention(layout.buildDirectory.dir("$PREFIX/karma.config.d"))
         }
         jsTest.kotlin.srcDir(testSetup.flatMap { it.outputDirectory })
+
+        // Each `useKarma` replaces the Karma setup, and the build script's comes after the plugin's,
+        // so the generated configuration directory is added to whichever setup the task ends up
+        // with, just before it writes Karma's configuration.
+        val karmaConfigDirectory = testSetup.flatMap { it.karmaConfigDirectory }
+        jsTarget.whenBrowserConfigured {
+            testTask { test ->
+                test.doFirst {
+                    (test.testFramework as? KotlinKarma)?.useConfigDirectory(karmaConfigDirectory.get().asFile)
+                }
+            }
+        }
     }
 
     private fun Project.configureAndroidTarget(
