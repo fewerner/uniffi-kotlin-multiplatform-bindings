@@ -71,6 +71,27 @@ fn js_value_type(ffi_type: &FfiType) -> &'static str {
     }
 }
 
+/// The parameters of the Kotlin lambda the player calls for `callback`, typed as the JS values it
+/// passes: `` `uniffiHandle`: kotlin.js.JsBigInt, `message`: org.khronos.webgl.Uint8Array ``.
+///
+/// The names are the FFI argument names, as the shared templates name them. The out argument the
+/// player strips is left out, and so is the call status, which the player adds itself.
+pub fn callback_params(callback: &FfiCallbackFunction) -> String {
+    let args = callback.arguments();
+    let count = player_callback_signature(callback).args.len();
+    args.iter()
+        .take(count)
+        .map(|a| {
+            format!(
+                "{}: {}",
+                super::KotlinCodeOracle.var_name(a.name()),
+                js_value_type(&a.type_())
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The Kotlin function type of the JS function the player calls for `callback`.
 ///
 /// A callback with a call status returns the player's result object: `{ pointee: value }` on

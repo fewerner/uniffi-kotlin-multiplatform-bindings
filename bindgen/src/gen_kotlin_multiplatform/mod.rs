@@ -1339,6 +1339,48 @@ mod filters {
         Ok(super::js::lower(type_, expr.as_ref()))
     }
 
+    /// An expression converting the JS value `expr` the wasm player passed for a method argument
+    /// to the argument's Kotlin FFI value.
+    #[askama::filter_fn]
+    pub fn js_lift_arg<S: AsRef<str>>(
+        arg: &Argument,
+        _: &dyn askama::Values,
+        expr: S,
+    ) -> Result<String, askama::Error> {
+        let ffi_type = FfiArgument::from(arg).type_();
+        super::js::lift(Some(&ffi_type), expr.as_ref()).map_err(|e| to_askama_error(&e))
+    }
+
+    /// An expression converting the Kotlin FFI value `expr` of a value of type `type_` to the JS
+    /// value the wasm player takes.
+    #[askama::filter_fn]
+    pub fn js_lower_value<S: AsRef<str>>(
+        type_: &Type,
+        _: &dyn askama::Values,
+        expr: S,
+    ) -> Result<String, askama::Error> {
+        Ok(super::js::lower(&FfiType::from(type_), expr.as_ref()))
+    }
+
+    /// The JS value the wasm player takes for the FFI default of `type_`, which Rust ignores.
+    #[askama::filter_fn]
+    pub fn js_default_value(type_: &Type, _: &dyn askama::Values) -> Result<String, askama::Error> {
+        let ffi_type = FfiType::from(type_);
+        Ok(super::js::lower(
+            &ffi_type,
+            &KotlinCodeOracle.ffi_default_value(&ffi_type),
+        ))
+    }
+
+    /// The parameters of the Kotlin lambda the wasm player calls for a callback.
+    #[askama::filter_fn]
+    pub fn js_callback_params(
+        callback: &FfiCallbackFunction,
+        _: &dyn askama::Values,
+    ) -> Result<String, askama::Error> {
+        Ok(super::js::callback_params(callback))
+    }
+
     /// The Kotlin function type of the JS function the wasm player calls for a callback.
     #[askama::filter_fn]
     pub fn js_callback_type(
