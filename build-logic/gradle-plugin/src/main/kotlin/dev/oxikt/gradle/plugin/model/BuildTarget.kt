@@ -1,5 +1,7 @@
 package dev.oxikt.gradle.plugin.model
 
+import org.gradle.api.GradleException
+
 enum class BuildTarget(
     /**
      * The default name of the sourceSet used for kotlin multiplatform
@@ -173,7 +175,10 @@ enum class BuildTarget(
             "x86_64-linux-android",
             "android-x86-64",
             abiName = "x86_64",
-        );
+        ),
+
+        // WebAssembly, for Kotlin/JS
+        Wasm32UnknownUnknown("wasm32-unknown-unknown", "wasm32");
 
         fun dynamicLibraryName(packageName: String): String? = when (this) {
             Aarch64AppleDarwin, X64AppleDarwin, Aarch64AppleIosSimulator, Aarch64AppleIos, X64AppleIos ->
@@ -187,6 +192,8 @@ enum class BuildTarget(
 
             X64WindowsGnu ->
                 CrateType.SystemDynamicLibrary.outputFileNameForMsvc(packageName)
+
+            Wasm32UnknownUnknown -> CrateType.SystemDynamicLibrary.outputFileNameForWasm(packageName)
         }
 
         fun staticLibraryName(packageName: String): String? = when (this) {
@@ -201,13 +208,15 @@ enum class BuildTarget(
 
             X64WindowsGnu ->
                 CrateType.SystemStaticLibrary.outputFileNameForMinGW(packageName)
+
+            Wasm32UnknownUnknown -> CrateType.SystemStaticLibrary.outputFileNameForWasm(packageName)
         }
 
         val isAndroid: Boolean
             get() = when (this) {
                 Aarch64AppleDarwin, X64AppleDarwin, Aarch64LinuxGnu, X64LinuxGnu,
                 Aarch64WindowsMsvc, X64WindowsMsvc, X64WindowsGnu,
-                Aarch64AppleIosSimulator, Aarch64AppleIos, X64AppleIos
+                Aarch64AppleIosSimulator, Aarch64AppleIos, X64AppleIos, Wasm32UnknownUnknown
                     -> false
 
                 Aarch64Android, ArmV7Android, X64Android -> true
@@ -237,6 +246,9 @@ enum class BuildTarget(
                 Aarch64Android -> "android_arm64"
                 ArmV7Android -> "android_arm32"
                 X64Android -> "android_x64"
+
+                // Kotlin/Native has no wasm32 target; Kotlin/JS doesn't link the library.
+                Wasm32UnknownUnknown -> throw GradleException("There is no Kotlin/Native target for $rustTriple")
             }
 
         companion object {

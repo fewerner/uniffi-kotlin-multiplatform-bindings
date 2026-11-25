@@ -50,6 +50,12 @@ enum class CrateType(private val actualName: String) {
 
     fun outputFileNameForLinux(crateName: String): String? = outputFileNameForPosix(crateName, "so")
 
+    // A cdylib for wasm32 has no `lib` prefix.
+    fun outputFileNameForWasm(crateName: String): String? = when (this) {
+        SystemDynamicLibrary -> "${crateName}.wasm"
+        else -> outputFileNameForPosix(crateName, "wasm")
+    }
+
     override fun toString(): String = actualName
 }
 
