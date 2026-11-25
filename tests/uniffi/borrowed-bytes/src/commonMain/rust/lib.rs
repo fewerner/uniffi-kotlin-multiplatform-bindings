@@ -12,6 +12,10 @@
 //! that a pointer which is stale, unpinned or short by a byte shows up as a wrong answer
 //! rather than passing by luck.
 
+// Links the helper crate, whose allocator the wasm player calls, though nothing here uses it.
+#[cfg(target_arch = "wasm32")]
+extern crate uniffi_runtime_wasm as _;
+
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug, thiserror::Error)]

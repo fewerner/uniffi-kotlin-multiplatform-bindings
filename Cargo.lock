@@ -1126,6 +1126,7 @@ dependencies = [
  "thiserror 1.0.69",
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
