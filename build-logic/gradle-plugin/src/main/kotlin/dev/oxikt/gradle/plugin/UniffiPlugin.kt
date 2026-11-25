@@ -17,9 +17,11 @@ import dev.oxikt.gradle.plugin.tasks.CargoBuildAliasTask
 import dev.oxikt.gradle.plugin.tasks.CargoBuildTask
 import dev.oxikt.gradle.plugin.tasks.GenerateDefFileTask
 import dev.oxikt.gradle.plugin.tasks.GenerateDummyDefFileTask
+import dev.oxikt.gradle.plugin.tasks.GenerateJsTestSetupTask
 import dev.oxikt.gradle.plugin.tasks.InstallBindgenTask
 import dev.oxikt.gradle.plugin.tasks.MergeLibrariesTask
 import dev.oxikt.gradle.plugin.tasks.ProbeNativeStaticLibsTask
+import dev.oxikt.gradle.plugin.tasks.StageWasmTask
 import dev.oxikt.gradle.plugin.utils.BindgenSource
 import dev.oxikt.gradle.plugin.utils.cdylibWorkspaceDependencies
 import dev.oxikt.gradle.plugin.utils.dependencyNames
@@ -48,6 +50,7 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
 import java.io.File
 import java.util.concurrent.Callable
 
@@ -227,6 +230,41 @@ class UniffiPlugin : Plugin<Project> {
                             ),
                             jvmRuntimeClasspath = jvmRuntimeClasspath,
                         )
+
+                    BuildTarget.Js -> {
+                        // Read now rather than lazily: registering the wasm32 build adds the crate
+                        // to the workspace build for that target. So `uniffi { }` has to come
+                        // before the `js()` target.
+                        if (!uniffiExtension.configureJsTarget.get()) return@configureEach
+                        val rustTarget = BuildTarget.RustTarget.Wasm32UnknownUnknown
+                        val wasmLibrary = project.library(
+                            cargoInfo, rustTarget, isRelease, dynamic = true,
+                            project.registerCargoBuildTask(
+                                rustTarget = rustTarget,
+                                release = isRelease,
+                                cargoInfo = cargoInfo,
+                                crateType = CrateType.SystemDynamicLibrary,
+                            ),
+                        )
+                        val wasmTask = project.tasks.register(Tasks.STAGE_JS_WASM, StageWasmTask::class.java) { task ->
+                            task.bindgen.set(installBindgenTask.flatMap { it.bindgenBinPath })
+                            task.bindgenReadyFile.set(installBindgenTask.flatMap { it.bindgenReadyFile })
+                            task.wasmFile.set(wasmLibrary)
+                            task.outputFile.convention(
+                                project.layout.buildDirectory.file(
+                                    cargoInfo.libraryName.map { "$PREFIX/wasm/${rustTarget.dynamicLibraryName(it)}" }
+                                )
+                            )
+                        }
+                        project.configureJsTarget(
+                            jsTarget = target as KotlinJsIrTarget,
+                            jsMain = kmpExtension.sourceSets.maybeCreate("jsMain"),
+                            jsTest = kmpExtension.sourceSets.maybeCreate("jsTest"),
+                            bindingsDir = buildBindingsTask.flatMap { it.jsMainDir },
+                            wasmFile = wasmTask.flatMap { it.outputFile },
+                            cdylibName = cargoInfo.libraryName,
+                        )
+                    }
 
                     in BuildTarget.nativeTargets -> {
                         hasNativeTarget = true
@@ -777,6 +815,38 @@ class UniffiPlugin : Plugin<Project> {
                 dependencies.create("net.java.dev.jna:jna:${Constants.JNA_VERSION}")
             )
         }
+    }
+
+    /**
+     * Wires the Kotlin/JS bindings and the crate's `.wasm` into a `js` target.
+     *
+     * The `.wasm` is staged in `build/uniffi/wasm` for the app to load with `uniffiOpenWasm`. Tests
+     * get it opened for them by a generated Mocha root hook, see [GenerateJsTestSetupTask].
+     */
+    private fun Project.configureJsTarget(
+        jsTarget: KotlinJsIrTarget,
+        jsMain: KotlinSourceSet,
+        jsTest: KotlinSourceSet,
+        bindingsDir: Provider<Directory>,
+        wasmFile: Provider<RegularFile>,
+        cdylibName: Provider<String>,
+    ) {
+        jsMain.kotlin.srcDir(bindingsDir)
+
+        // The test hook finds the `.wasm` next to its module, so each Kotlin/JS output of this
+        // project gets it, the test bundle's input too.
+        jsTarget.compilations.configureEach { compilation ->
+            compilation.binaries.configureEach { binary ->
+                binary.linkSyncTask.configure { sync -> sync.from.from(wasmFile) }
+            }
+        }
+
+        val testSetup = tasks.register(Tasks.GENERATE_JS_TEST_SETUP, GenerateJsTestSetupTask::class.java) { task ->
+            task.cdylibName.set(cdylibName)
+            task.wasmFileName.set(wasmFile.map { it.asFile.name })
+            task.outputDirectory.convention(layout.buildDirectory.dir("$PREFIX/jsTestSetup"))
+        }
+        jsTest.kotlin.srcDir(testSetup.flatMap { it.outputDirectory })
     }
 
     private fun Project.configureAndroidTarget(
