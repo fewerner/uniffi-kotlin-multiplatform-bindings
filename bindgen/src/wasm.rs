@@ -20,7 +20,7 @@ const WASM_BINDGEN_ENV: &str = "OXIKT_WASM_BINDGEN";
 /// A crate that uses `wasm-bindgen`, directly or through `js-sys` or `web-sys`, links imports
 /// against a placeholder that only the `wasm-bindgen` CLI resolves. So such a module is rewritten
 /// with it first, which also writes the JS glue the imports end up in, as `<stem>_bg.js` next to
-/// `output`.
+/// `output`. The app hands that module to `uniffiOpenWasm`.
 ///
 /// The player installs its callback trampolines in the module's function table, so the table has
 /// to be exported, without an upper bound. `wasm-ld` does that given `--export-table
