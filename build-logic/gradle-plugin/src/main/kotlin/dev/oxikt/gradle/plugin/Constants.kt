@@ -42,6 +42,7 @@ internal object Tasks {
     const val MERGE_ANDROID_HOST_TEST_LIBRARIES = "mergeUniffiAndroidHostTestLibraries"
     const val STAGE_JS_WASM = "stageUniffiJsWasm"
     const val GENERATE_JS_TEST_SETUP = "generateUniffiJsTestSetup"
+    const val ZIP_JS_WASM = "zipUniffiJsWasm"
 
     fun cargoBuild(
         target: BuildTarget.RustTarget,

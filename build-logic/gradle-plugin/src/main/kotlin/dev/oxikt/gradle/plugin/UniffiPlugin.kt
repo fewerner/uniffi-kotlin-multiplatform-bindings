@@ -41,9 +41,12 @@ import org.gradle.api.file.Directory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
+import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
+import org.gradle.api.tasks.bundling.Zip
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
@@ -865,6 +868,25 @@ class UniffiPlugin : Plugin<Project> {
                     (test.testFramework as? KotlinKarma)?.useConfigDirectory(karmaConfigDirectory.get().asFile)
                 }
             }
+        }
+
+        // The staged files are published next to the klib, as `<artifact>-<version>-wasm.zip`, which
+        // has no other way to carry them. Apps put them wherever they serve files, and open the
+        // `.wasm` from there with `uniffiOpenWasm`, passing the glue they import themselves.
+        val wasmZip = tasks.register(Tasks.ZIP_JS_WASM, Zip::class.java) { task ->
+            task.from(wasmTask.flatMap { it.outputDirectory })
+            task.archiveBaseName.set(this@configureJsTarget.name)
+            task.archiveClassifier.set("wasm")
+            task.destinationDirectory.set(layout.buildDirectory.dir("$PREFIX/distributions"))
+        }
+        pluginManager.withPlugin("maven-publish") {
+            extensions.getByType(PublishingExtension::class.java).publications
+                .withType(MavenPublication::class.java)
+                .configureEach { publication ->
+                    if (publication.name == jsTarget.name) {
+                        publication.artifact(wasmZip)
+                    }
+                }
         }
     }
 
