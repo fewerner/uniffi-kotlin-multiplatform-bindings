@@ -1172,6 +1172,7 @@ dependencies = [
  "thiserror 1.0.69",
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1198,6 +1199,7 @@ version = "0.1.0"
 dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1208,6 +1210,7 @@ dependencies = [
  "thiserror 1.0.69",
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1344,6 +1347,7 @@ name = "uniffi-kmm-fixture-lib-with-bin"
 version = "0.1.0"
 dependencies = [
  "uniffi",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1375,6 +1379,7 @@ version = "0.1.0"
 dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1399,6 +1404,7 @@ name = "uniffi-kmm-fixture-serialization"
 version = "0.1.0"
 dependencies = [
  "uniffi",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1416,6 +1422,7 @@ version = "0.1.0"
 dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1424,6 +1431,7 @@ version = "0.1.0"
 dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1432,6 +1440,7 @@ version = "0.1.0"
 dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1440,6 +1449,7 @@ version = "0.1.0"
 dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]

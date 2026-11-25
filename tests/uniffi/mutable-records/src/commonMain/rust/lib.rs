@@ -8,6 +8,10 @@
 //! `mutable_records` list in `uniffi.toml` keeps `var` fields instead. The list is keyed
 //! by the record's name, so the UDL and proc-macro paths are covered here side by side.
 
+// Links the helper crate, whose allocator the wasm player calls, though nothing here uses it.
+#[cfg(target_arch = "wasm32")]
+extern crate uniffi_runtime_wasm as _;
+
 pub struct UdlFrozen {
     pub counter: i64,
     pub label: String,
