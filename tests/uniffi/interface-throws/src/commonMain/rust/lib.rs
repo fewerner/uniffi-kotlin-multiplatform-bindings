@@ -11,6 +11,10 @@
 //! it Java callers holding a reference of the concrete class type cannot catch
 //! the exception at all.
 
+// Links the helper crate, whose allocator the wasm player calls, though nothing here uses it.
+#[cfg(target_arch = "wasm32")]
+extern crate uniffi_runtime_wasm as _;
+
 use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]

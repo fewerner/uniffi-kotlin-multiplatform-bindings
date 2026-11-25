@@ -2,6 +2,7 @@ import dev.oxikt.gradle.plugin.model.RustHost
 
 plugins {
     id("uniffi-tests-from-library")
+    id("uniffi-tests-js")
 }
 
 /*
