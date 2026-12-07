@@ -29,6 +29,7 @@ include(":runtime")
 
 include(":tests:runtime")
 include(":tests:uniffi:async-callbacks")
+include(":tests:uniffi:async-delivery")
 include(":tests:uniffi:borrowed-bytes")
 include(":tests:uniffi:callbacks")
 include(":tests:uniffi:chronological")

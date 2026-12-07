@@ -8,6 +8,7 @@ members = [
 
     "tests/runtime",
     "tests/uniffi/async-callbacks",
+    "tests/uniffi/async-delivery",
     "tests/uniffi/borrowed-bytes",
     "tests/uniffi/callbacks",
     "tests/uniffi/chronological",
