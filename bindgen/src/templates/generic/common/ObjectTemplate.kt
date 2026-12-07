@@ -5,7 +5,9 @@
 {%- let is_error = ci.is_name_used_as_error(name) %}
 {%- let ffi_converter_name = obj|ffi_converter_name %}
 {%- let uniffi_trait_methods = obj.uniffi_trait_methods() %}
-{%- let comparable = uniffi_trait_methods.ord_cmp.is_some() %}
+{%- let comparable = uniffi_trait_methods.ord_cmp.is_some() && !config.async_delivery() %}
+{#- Under `async_delivery` the primary constructor is the companion's `invoke`: a constructor can't suspend. #}
+{%- let invoke_constructor = obj.primary_constructor().is_some() && config.async_delivery() %}
 
 {%- include "Interface.kt" %}
 
@@ -26,7 +28,8 @@ expect open class {{ impl_class_name }}: Disposable, {{ interface_name }}{% if c
 
     {%- match obj.primary_constructor() %}
     {%- when Some(cons) %}
-    {%-     if cons.is_async() %}
+    {%-     if invoke_constructor %}
+    {%-     else if cons.is_async() %}
     // Note no constructor generated for this object as it is async.
     {%-     else %}
     {%- call kt::docstring(cons, 4) %}{% endcall %}
@@ -52,6 +55,9 @@ expect open class {{ impl_class_name }}: Disposable, {{ interface_name }}{% if c
     {%- call kt::func_decl("override", meth, 4) %}{% endcall %}
     {% endfor %}
 
+    {%- if config.async_delivery() %}
+    {%- call kt::async_uniffi_trait_decls(uniffi_trait_methods, impl_class_name) %}{% endcall %}
+    {%- else %}
     {#- We have 2 display traits, kotlin has 1. Prefer `Display` but use `Debug` otherwise. #}
     {%- if uniffi_trait_methods.display_fmt.is_some() || uniffi_trait_methods.debug_fmt.is_some() %}
     override fun toString(): String
@@ -66,10 +72,16 @@ expect open class {{ impl_class_name }}: Disposable, {{ interface_name }}{% if c
     {%- if uniffi_trait_methods.ord_cmp.is_some() %}
     override fun compareTo(other: {{ impl_class_name }}): Int
     {%- endif %}
+    {%- endif %}
 
     {# XXX - "companion object" confusion? How to have alternate constructors *and* be an error? #}
-    {% if !obj.alternate_constructors().is_empty() -%}
+    {% if !obj.alternate_constructors().is_empty() || invoke_constructor -%}
     companion object {
+        {%- if invoke_constructor %}
+        {%- if let Some(cons) = obj.primary_constructor() %}
+        {%- call kt::primary_constructor_invoke("", cons, impl_class_name, 8) %}{% endcall %}
+        {%- endif %}
+        {%- endif %}
         {% for cons in obj.alternate_constructors() -%}
         {% call kt::func_decl("", cons, 4) %}{% endcall %}
         {% endfor %}

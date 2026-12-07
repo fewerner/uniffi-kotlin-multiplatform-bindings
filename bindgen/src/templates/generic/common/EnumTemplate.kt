@@ -6,7 +6,7 @@
 // and `sealed class` for the general case.
 #}
 
-{%- let comparable = e.uniffi_trait_methods().ord_cmp.is_some() %}
+{%- let comparable = e.uniffi_trait_methods().ord_cmp.is_some() && !config.async_delivery() %}
 
 {%- if e.is_flat() %}
 

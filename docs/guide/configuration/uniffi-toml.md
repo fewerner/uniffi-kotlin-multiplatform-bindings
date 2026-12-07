@@ -33,6 +33,7 @@ Unlike other UniFFI generators, the settings are at the top level of the file, n
 | `external_packages` | inferred | Crate name → Kotlin package for types from other crates. See [External types](../features/external-types.md#package-names-of-external-crates). |
 | `omit_checksums` | `false` | Skip the API checksum check at load time. See below. |
 | `kotlin_target_version` | — | If `1.9.0` or newer, enums use `entries` instead of `values()`. |
+| `async_delivery` | `false` | Every call into Rust suspends, on every target. See below. |
 
 ## API checksums
 
@@ -52,3 +53,28 @@ omit_checksums = true
 The separate check of the UniFFI *contract version*, which catches a library built with a
 different UniFFI version, always runs. Kotlin/Native links the library statically at build time,
 so neither check exists there.
+
+## Async delivery
+
+On Kotlin/JS, the wasm player can run in a web worker, so that Rust doesn't block the page. The
+bindings then reach Rust over a message port, and a call can only return once the reply arrives.
+So with
+
+```toml
+async_delivery = true
+```
+
+every function, method and constructor suspends, even those that are synchronous in Rust. The
+generated API is shared by all targets, so this changes it on JVM, Android and Kotlin/Native too,
+where the calls still run synchronously.
+
+Kotlin can't make every declaration suspend:
+
+- The primary constructor becomes `invoke` on the companion object, so `Counter(5u)` still works
+  inside a coroutine.
+- The uniffi trait methods become `asyncToString()`, `asyncEquals(other)`, `asyncHashCode()` and
+  `asyncCompareTo(other)`. `toString`, `equals` and `hashCode` keep Kotlin's defaults, and the type
+  isn't `Comparable`.
+
+Rust can't wait for a Kotlin reply either, so every method of a callback interface or a trait
+implemented in Kotlin has to be `async` in Rust. Generating the bindings fails otherwise.

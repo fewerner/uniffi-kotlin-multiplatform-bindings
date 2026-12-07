@@ -5,10 +5,10 @@ interface {{ interface_name }} {
     {%- call kt::docstring(meth, 4) %}{% endcall %}
     {%- match meth.throws_type() -%}
         {%-     when Some(throwable) %}
-        @Throws({{ throwable|type_name(ci) }}::class {%- if meth.is_async() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
+        @Throws({{ throwable|type_name(ci) }}::class {%- if meth.is_async() || config.async_delivery() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
         {%-     else -%}
         {%- endmatch -%}
-    {% if meth.is_async() -%}suspend {% endif -%}
+    {% if meth.is_async() || config.async_delivery() -%}suspend {% endif -%}
     fun {{ meth.name()|fn_name }}({% call kt::arg_list(meth, true) %}{% endcall %})
     {%- match meth.return_type() -%}
     {%- when Some with (return_type) %}: {{ return_type|type_name(ci) -}}

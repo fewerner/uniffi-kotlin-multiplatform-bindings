@@ -96,11 +96,11 @@
         Kotlin/JS has no checked exceptions. `@Throws` is an optional expectation in common code
         with no actual on JS, so jsMain can't use it, and the JS bindings leave it off. #}
     {%-         if module_name != "js" && (!func_decl.contains("override") || module_name == "jvm" || module_name == "android") %}
-    @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
+    @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() || config.async_delivery() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
     {%-         endif %}
     {%-     else -%}
     {%- endmatch -%}
-    {%- if callable.is_async() %}
+    {%- if callable.is_async() || config.async_delivery() %}
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     {{ func_decl }} suspend fun {{ callable.name()|fn_name }}(
         {%- call arg_list(callable, !callable.self_type().is_some()) %}{% endcall -%}
@@ -135,7 +135,7 @@
         Kotlin/JS has no checked exceptions. `@Throws` is an optional expectation in common code
         with no actual on JS, so jsMain can't use it, and the JS bindings leave it off. #}
     {%-         if module_name != "js" && (!func_decl.contains("override") || module_name == "jvm" || module_name == "android") %}
-    @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
+    @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() || config.async_delivery() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
     {%-         endif %}
     {%-     else -%}
     {%- endmatch -%}
@@ -146,6 +146,17 @@
     ){% match callable.return_type() %}{% when Some with (return_type) %} : {{ return_type|type_name(ci) }}{% when None %}{%- endmatch %} {
         return {% call call_async(callable) %}{% endcall %}
     }
+    {%- else if config.async_delivery() %}
+    {#- Synchronous in Rust, but it suspends like everything else under `async_delivery`. #}
+    {{ func_decl }} suspend fun {{ callable.name()|fn_name }}(
+        {%- call arg_list(callable, false) %}{% endcall -%}
+    ){% match callable.return_type() %}{% when Some with (return_type) %} : {{ return_type|type_name(ci) }} {
+        return {{ return_type|lift_fn }}({% call to_ffi_call(callable) %}{% endcall %})
+    }
+    {%- when None %} {
+        {% call to_ffi_call(callable) %}{% endcall %}
+    }
+    {%- endmatch %}
     {%- else -%}
     {{ func_decl }} fun {{ callable.name()|fn_name }}(
         {%- call arg_list(callable, false) %}{% endcall -%}
@@ -400,7 +411,7 @@ v{{- field_num -}}
 
 {#- `internal expect fun uniffiSelfCall_...(...)`, for `commonMain`. -#}
 {%- macro self_shim_expect(callable, self_type_name) %}
-internal expect {% if callable.is_async() %}suspend {% endif %}fun {% call self_shim_name(callable) %}{% endcall %}(
+internal expect {% if callable.is_async() || config.async_delivery() %}suspend {% endif %}fun {% call self_shim_name(callable) %}{% endcall %}(
     {%- call self_shim_args(callable, self_type_name) %}{% endcall %}
 ){%- match callable.return_type() %}{% when Some(return_type) %}: {{ return_type|type_name(ci) }}{% when None %}{%- endmatch %}
 {% endmacro %}
@@ -410,7 +421,7 @@ internal expect {% if callable.is_async() %}suspend {% endif %}fun {% call self_
 {%- if callable.is_async() %}
 @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
 {%- endif %}
-internal actual {% if callable.is_async() %}suspend {% endif %}fun {% call self_shim_name(callable) %}{% endcall %}(
+internal actual {% if callable.is_async() || config.async_delivery() %}suspend {% endif %}fun {% call self_shim_name(callable) %}{% endcall %}(
     {%- call self_shim_args(callable, self_type_name) %}{% endcall %}
 ){%- match callable.return_type() %}{% when Some(return_type) %}: {{ return_type|type_name(ci) }}{% when None %}{%- endmatch %} {
     {%- if callable.is_async() %}
@@ -431,10 +442,10 @@ internal actual {% if callable.is_async() %}suspend {% endif %}fun {% call self_
     {%- call docstring(callable, indent) %}{% endcall %}
     {%- match callable.throws_type() %}
     {%-     when Some(throwable) %}
-    @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
+    @Throws({{ throwable|type_name(ci) }}::class {%- if callable.is_async() || config.async_delivery() -%},kotlin.coroutines.cancellation.CancellationException::class{%- endif -%})
     {%-     else -%}
     {%- endmatch %}
-    {% if callable.is_async() %}suspend {% endif %}fun {{ callable.name()|fn_name }}(
+    {% if callable.is_async() || config.async_delivery() %}suspend {% endif %}fun {{ callable.name()|fn_name }}(
         {%- call arg_list(callable, true) %}{% endcall -%}
     ){%- match callable.return_type() %}{% when Some(return_type) %}: {{ return_type|type_name(ci) }}{% when None %}{%- endmatch %} =
         {% call self_shim_call(callable, "this") %}{% endcall %}
@@ -495,6 +506,30 @@ internal actual {% if callable.is_async() %}suspend {% endif %}fun {% call self_
 // by value where Kotlin compares by ordinal.
 -#}
 {%- macro self_uniffi_trait_impls(uniffi_trait_methods, self_type_name, flat) %}
+{%- if config.async_delivery() %}
+{%- if let Some(fmt) = uniffi_trait_methods.display_fmt.clone().or(uniffi_trait_methods.debug_fmt.clone()) %}
+    /** The Rust `Display` implementation, or `Debug` if there is no `Display`. */
+    suspend fun asyncToString(): String =
+        {% call self_shim_call(fmt, "this") %}{% endcall %}
+{%- endif %}
+{%- if !flat %}
+{%- if let Some(eq) = uniffi_trait_methods.eq_eq.clone() %}
+    /** The Rust `Eq` implementation. */
+    suspend fun asyncEquals(other: {{ self_type_name }}): Boolean =
+        {% call self_shim_call(eq, "this") %}{% endcall %}
+{%- endif %}
+{%- if let Some(hash) = uniffi_trait_methods.hash_hash.clone() %}
+    /** The Rust `Hash` implementation. */
+    suspend fun asyncHashCode(): Int =
+        {% call self_shim_call(hash, "this") %}{% endcall %}.toInt()
+{%- endif %}
+{%- if let Some(cmp) = uniffi_trait_methods.ord_cmp.clone() %}
+    /** The Rust `Ord` implementation. */
+    suspend fun asyncCompareTo(other: {{ self_type_name }}): Int =
+        {% call self_shim_call(cmp, "this") %}{% endcall %}.toInt()
+{%- endif %}
+{%- endif %}
+{%- else %}
 {#- We have 2 display traits, kotlin has 1. Prefer `Display` but use `Debug` otherwise -#}
 {%- if let Some(fmt) = uniffi_trait_methods.display_fmt.clone().or(uniffi_trait_methods.debug_fmt.clone()) %}
     // The local Rust `Display`/`Debug` implementation.
@@ -520,5 +555,84 @@ internal actual {% if callable.is_async() %}suspend {% endif %}fun {% call self_
     override fun compareTo(other: {{ self_type_name }}): Int =
         {% call self_shim_call(cmp, "this") %}{% endcall %}.toInt()
 {%- endif %}
+{%- endif %}
+{%- endif %}
+{%- endmacro %}
+
+{#-
+// ---------------------------------------------------------------------------
+// `async_delivery`: everything that calls into Rust suspends.
+//
+// Kotlin can't make a constructor or an override of `toString`, `equals`, `hashCode` or
+// `compareTo` suspend. So the primary constructor becomes the companion's `invoke`, which keeps
+// `Foo(...)` working inside a coroutine, and the uniffi trait methods become suspending functions
+// of their own. `toString`, `equals` and `hashCode` keep Kotlin's defaults, and the type isn't
+// `Comparable`.
+-#}
+
+{#- The companion's `invoke`, standing in for the primary constructor. `kind` is "" or "actual". -#}
+{%- macro primary_constructor_invoke(kind, cons, impl_class_name, indent) %}
+    {%- call docstring(cons, indent) %}{% endcall %}
+    {%- match cons.throws_type() %}
+    {%- when Some(throwable) %}
+    {%- if module_name != "js" %}
+        @Throws({{ throwable|type_name(ci) }}::class, kotlin.coroutines.cancellation.CancellationException::class)
+    {%- endif %}
+    {%- else %}
+    {%- endmatch %}
+        {% if kind == "actual" %}actual {% endif %}suspend operator fun invoke(
+            {%- call arg_list(cons, kind != "actual") %}{% endcall -%}
+        ): {{ impl_class_name }}
+        {%- if kind == "actual" %} {
+        {%- if cons.is_async() %}
+            return {% call call_async(cons) %}{% endcall %}
+        {%- else %}
+            return {{ cons.return_type().unwrap()|lift_fn }}({% call to_ffi_call(cons) %}{% endcall %})
+        {%- endif %}
+        }
+        {%- endif %}
+{%- endmacro %}
+
+{#- An object's uniffi trait methods, declared in `commonMain`. -#}
+{%- macro async_uniffi_trait_decls(uniffi_trait_methods, impl_class_name) %}
+{%- if uniffi_trait_methods.display_fmt.is_some() || uniffi_trait_methods.debug_fmt.is_some() %}
+    /** The Rust `Display` implementation, or `Debug` if there is no `Display`. */
+    suspend fun asyncToString(): String
+{%- endif %}
+{%- if uniffi_trait_methods.eq_eq.is_some() %}
+    /** The Rust `Eq` implementation. */
+    suspend fun asyncEquals(other: {{ impl_class_name }}): Boolean
+{%- endif %}
+{%- if uniffi_trait_methods.hash_hash.is_some() %}
+    /** The Rust `Hash` implementation. */
+    suspend fun asyncHashCode(): Int
+{%- endif %}
+{%- if uniffi_trait_methods.ord_cmp.is_some() %}
+    /** The Rust `Ord` implementation. */
+    suspend fun asyncCompareTo(other: {{ impl_class_name }}): Int
+{%- endif %}
+{%- endmacro %}
+
+{#- An object's uniffi trait methods, in a platform source set. -#}
+{%- macro async_uniffi_trait_impls(uniffi_trait_methods, impl_class_name) %}
+{%- if let Some(fmt) = uniffi_trait_methods.display_fmt.clone().or(uniffi_trait_methods.debug_fmt.clone()) %}
+    actual suspend fun asyncToString(): String {
+        return {{ fmt.return_type().unwrap()|lift_fn }}({% call to_ffi_call(fmt) %}{% endcall %})
+    }
+{%- endif %}
+{%- if let Some(eq) = uniffi_trait_methods.eq_eq.clone() %}
+    actual suspend fun asyncEquals(other: {{ impl_class_name }}): Boolean {
+        return {{ eq.return_type().unwrap()|lift_fn }}({% call to_ffi_call(eq) %}{% endcall %})
+    }
+{%- endif %}
+{%- if let Some(hash) = uniffi_trait_methods.hash_hash.clone() %}
+    actual suspend fun asyncHashCode(): Int {
+        return {{ hash.return_type().unwrap()|lift_fn }}({% call to_ffi_call(hash) %}{% endcall %}).toInt()
+    }
+{%- endif %}
+{%- if let Some(cmp) = uniffi_trait_methods.ord_cmp.clone() %}
+    actual suspend fun asyncCompareTo(other: {{ impl_class_name }}): Int {
+        return {{ cmp.return_type().unwrap()|lift_fn }}({% call to_ffi_call(cmp) %}{% endcall %}).toInt()
+    }
 {%- endif %}
 {%- endmacro %}

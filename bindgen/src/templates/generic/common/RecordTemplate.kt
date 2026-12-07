@@ -1,6 +1,6 @@
 
 {%- let rec = ci|get_record_definition(name) %}
-{%- let comparable = rec.uniffi_trait_methods().ord_cmp.is_some() %}
+{%- let comparable = rec.uniffi_trait_methods().ord_cmp.is_some() && !config.async_delivery() %}
 
 {%- if rec.has_fields() %}
 {%- call kt::docstring(rec, 0) %}{% endcall %}
@@ -52,12 +52,12 @@ class {{ type_name }}{% if comparable %}: Comparable<{{ type_name }}>{% endif %}
     {#- A fieldless record has nothing to compare, so it gets structural equality by hand -
         unless Rust exported `Eq`/`Hash` for it, in which case the impls above are the
         authority and these would be duplicate declarations. #}
-    {%- if uniffi_trait_methods.eq_eq.is_none() %}
+    {%- if uniffi_trait_methods.eq_eq.is_none() || config.async_delivery() %}
     override fun equals(other: Any?): Boolean {
         return other is {{ type_name }}
     }
     {%- endif %}
-    {%- if uniffi_trait_methods.hash_hash.is_none() %}
+    {%- if uniffi_trait_methods.hash_hash.is_none() || config.async_delivery() %}
 
     override fun hashCode(): Int {
         return super.hashCode()

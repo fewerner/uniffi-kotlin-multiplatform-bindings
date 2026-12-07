@@ -6,7 +6,8 @@
 {%- let is_error = ci.is_name_used_as_error(name) %}
 {%- let ffi_converter_name = obj|ffi_converter_name %}
 {%- let uniffi_trait_methods = obj.uniffi_trait_methods() %}
-{%- let comparable = uniffi_trait_methods.ord_cmp.is_some() %}
+{%- let comparable = uniffi_trait_methods.ord_cmp.is_some() && !config.async_delivery() %}
+{%- let invoke_constructor = obj.primary_constructor().is_some() && config.async_delivery() %}
 
 {%- call kt::docstring(obj, 0) %}{% endcall %}
 {% if (is_error) %}
@@ -33,7 +34,8 @@ actual open class {{ impl_class_name }}: Disposable, {{ interface_name }}{% if c
 
     {%- match obj.primary_constructor() %}
     {%- when Some(cons) %}
-    {%-     if cons.is_async() %}
+    {%-     if invoke_constructor %}
+    {%-     else if cons.is_async() %}
     // Note no constructor generated for this object as it is async.
     {%-     else %}
     {%- call kt::docstring(cons, 4) %}{% endcall %}
@@ -122,6 +124,9 @@ actual open class {{ impl_class_name }}: Disposable, {{ interface_name }}{% if c
     {%- call kt::func_decl_with_body("actual override", meth, 4) %}{% endcall %}
     {% endfor %}
 
+    {%- if config.async_delivery() %}
+    {%- call kt::async_uniffi_trait_impls(uniffi_trait_methods, impl_class_name) %}{% endcall %}
+    {%- else %}
     {#- We have 2 display traits, kotlin has 1. Prefer `Display` but use `Debug` otherwise. #}
     {%- if let Some(fmt) = uniffi_trait_methods.display_fmt.clone().or(uniffi_trait_methods.debug_fmt.clone()) %}
     actual override fun toString(): String {
@@ -146,10 +151,16 @@ actual open class {{ impl_class_name }}: Disposable, {{ interface_name }}{% if c
         return {{ cmp.return_type().unwrap()|lift_fn }}({%- call kt::to_ffi_call(cmp) %}{% endcall %}).toInt()
     }
     {%- endif %}
+    {%- endif %}
 
     {# XXX - "companion object" confusion? How to have alternate constructors *and* be an error? #}
-    {% if !obj.alternate_constructors().is_empty() -%}
+    {% if !obj.alternate_constructors().is_empty() || invoke_constructor -%}
     actual companion object {
+        {%- if invoke_constructor %}
+        {%- if let Some(cons) = obj.primary_constructor() %}
+        {%- call kt::primary_constructor_invoke("actual", cons, impl_class_name, 8) %}{% endcall %}
+        {%- endif %}
+        {%- endif %}
         {% for cons in obj.alternate_constructors() -%}
         {% call kt::func_decl_with_body("actual", cons, 4) %}{% endcall %}
         {% endfor %}
