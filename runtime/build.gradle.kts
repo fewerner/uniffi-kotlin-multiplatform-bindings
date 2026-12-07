@@ -107,6 +107,8 @@ kotlin {
             api(npm("@ubjs/wasm", libs.versions.ubjs.wasm.get()))
             // A peer dependency of the player, which imports it at runtime.
             api(npm("@ubjs/core", libs.versions.ubjs.core.get()))
+            // The message channel to a `.wasm` running in a worker.
+            api(npm("@ubjs/worker", libs.versions.ubjs.worker.get()))
         }
 
         jsTest.dependencies {

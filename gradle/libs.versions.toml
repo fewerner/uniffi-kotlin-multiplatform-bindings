@@ -16,6 +16,7 @@ androidx-test-runner = "1.7.0"
 spm4kmp = "1.9.7"
 ubjs-wasm = "0.31.0-8"
 ubjs-core = "0.31.0-8"
+ubjs-worker = "0.31.0-8"
 
 [plugins]
 buildconfig = { id = "com.github.gmazzo.buildconfig", version.ref = "buildconfig" }
