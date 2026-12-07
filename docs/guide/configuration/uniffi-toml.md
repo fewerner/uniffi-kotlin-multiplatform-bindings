@@ -80,3 +80,43 @@ Rust can't wait for a Kotlin reply either, so every method of a callback interfa
 implemented in Kotlin has to be `async` in Rust. And a worker doesn't share memory with the page,
 so functions can't borrow bytes (`&[u8]` in Rust, `[ByRef] bytes` in UDL). Generating the bindings
 fails otherwise.
+
+Bindings generated this way call a `.wasm` that runs in a worker. The Gradle plugin writes a worker
+script, `<cdylib>-worker.mjs`, and the bindings get a function that starts it. Call it before the
+bindings are first used:
+
+```kotlin
+my_crate.startWasmWorker()
+```
+
+It compiles the `.wasm`, hands it to the worker with one end of a `MessageChannel`, waits until the
+worker answers, and connects the bindings to the other end. Concurrent calls share one start, and a
+worker that fails to start is terminated.
+
+The `.wasm` and the worker are looked up next to the compiled bindings, by URLs relative to their
+module. A bundler such as webpack resolves those URLs as it bundles, and emits the worker as a
+chunk and the `.wasm` as an asset. So the files have to be next to every Kotlin/JS output that
+contains the bindings: the test bundle's input, an executable, a library's npm package. The plugin
+copies them there, for the project with the Rust crate and for every project that applies the
+plugin and depends on it, directly or not. A project without Rust of its own, such as an app that
+uses the library, applies only the consumer part of the plugin:
+
+```kotlin
+plugins {
+    kotlin("multiplatform")
+    id("dev.oxikt.wasm-consumer")
+}
+```
+
+It takes the files of a library in the same build from the project that builds it, and those of
+a published library from the `wasm` zip published next to its klib.
+
+To run the library in a worker of your own, do what `<cdylib>-worker.mjs` does. Open the `.wasm`
+there with `openWasm` from `@ubjs/wasm`, and if the crate uses wasm-bindgen, pass a
+`resolveModule` that returns the glue, `<cdylib>_bg.js`, for imports from it. Answer the calls
+arriving on one end of a `MessageChannel` with `createReceiver(PLAYER_DEFINITIONS, wasm.registerSync(PLAYER_DEFINITIONS), port)`
+from `@ubjs/worker`, with `PLAYER_DEFINITIONS` from `<cdylib>-player-definitions.mjs`. Pass the
+other end to `uniffiConnectWasm(cdylibName, port)`. Every namespace in the library shares that
+channel.
+
+Browser tests start the generated worker the same way, before the first test.
