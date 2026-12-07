@@ -59,8 +59,21 @@ abstract class GenerateJsTestSetupTask : DefaultTask() {
         val cdylib = cdylibName.get()
         val directory = wasmDirectory.get().asFile
         val glue = AssembleJsWasmTask.glueName(cdylib).takeIf { directory.resolve(it).exists() }
-        // A literal import, which webpack bundles.
+        val worker = AssembleJsWasmTask.workerName(cdylib).takeIf { directory.resolve(it).exists() }
+
+        // Bindings generated with `async_delivery` call the `.wasm` in a worker, and the bindgen
+        // writes one for them.
+        val inWorker = worker != null
+        // Literal URLs and imports, which webpack bundles.
+        val openInWorker = """
+            |        uniffiStartWasmWorker(${kotlinString(cdylib)}, source) {
+            |            js("new Worker(new URL('./$worker', import.meta.url), { type: 'module' })")
+            |        }""".trimMargin()
         val glueImport = glue?.let { "js(\"import('./$it')\").unsafeCast<Promise<dynamic>>().await()" } ?: "null"
+        val openHere = """
+            |        // The JS glue wasm-bindgen wrote, if the crate uses it.
+            |        val wasmBindgenGlue: dynamic = $glueImport
+            |        uniffiOpenWasm(${kotlinString(cdylib)}, source, wasmBindgenGlue)""".trimMargin()
 
         val file = outputDirectory.get().asFile.resolve("dev/oxikt/generated/UniffiWasmTestSetup.kt")
         file.parentFile.mkdirs()
@@ -72,23 +85,18 @@ abstract class GenerateJsTestSetupTask : DefaultTask() {
             |
             |package dev.oxikt.generated
             |
-            |import dev.oxikt.runtime.uniffiOpenWasm
+            |${if (inWorker) "import dev.oxikt.runtime.uniffiStartWasmWorker" else "import dev.oxikt.runtime.uniffiOpenWasm"}
             |import kotlinx.coroutines.GlobalScope
-            |import kotlinx.coroutines.await
-            |import kotlinx.coroutines.promise
-            |import kotlin.js.Promise
-            |
+            |${if (inWorker) "" else "import kotlinx.coroutines.await\n"}import kotlinx.coroutines.promise
+            |${if (inWorker) "" else "import kotlin.js.Promise\n"}
             |// A top-level `before` is a Mocha root hook, and Mocha awaits the promise it returns before
             |// the first test. Top-level properties are initialized lazily, so this one is eager to run
             |// when the test module loads.
             |@EagerInitialization
             |private val uniffiOpenWasmBeforeTests: dynamic = js("before")({
-            |    // A literal URL, which webpack bundles.
             |    val source: dynamic = js("new URL('./${wasmFileName.get()}', import.meta.url)")
             |    GlobalScope.promise {
-            |        // The JS glue wasm-bindgen wrote, if the crate uses it.
-            |        val wasmBindgenGlue: dynamic = $glueImport
-            |        uniffiOpenWasm(${kotlinString(cdylib)}, source, wasmBindgenGlue)
+            |${if (inWorker) openInWorker else openHere}
             |    }
             |})
             |""".trimMargin()
