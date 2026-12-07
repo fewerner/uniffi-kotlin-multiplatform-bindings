@@ -20,6 +20,9 @@ package {{ config.package_name() }}
 import dev.oxikt.runtime.*
 
 import kotlin.coroutines.resume
+{%- if config.async_delivery() %}
+import kotlinx.coroutines.await
+{%- endif %}
 
 {%- for req in self.imports() %}
 {{ req.render() }}

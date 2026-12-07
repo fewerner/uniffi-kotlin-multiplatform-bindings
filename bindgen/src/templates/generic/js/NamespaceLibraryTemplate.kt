@@ -35,6 +35,31 @@ private const val UNIFFI_PLAYER_DEFINITIONS: String = """{{ self.js_player_defin
 
 internal interface UniffiLib {
     companion object {
+        {%- if config.async_delivery() %}
+        internal val INSTANCE: UniffiLib by lazy {
+            UniffiLibInstance(
+                uniffiRegisterWasm("{{ ci.namespace() }}", "{{ config.cdylib_name() }}", UNIFFI_PLAYER_DEFINITIONS, asyncDelivery = true)
+            ).also { lib: UniffiLib ->
+                {% for init_fn in self.initialization_fns() -%}
+                {{ init_fn }}
+                {% endfor -%}
+            }
+        }
+
+        // The library answers from a worker, so the checks can't run as it loads. The first call
+        // waits for them instead.
+        private val CHECKED = UniffiOnce {
+            INSTANCE.also { lib: UniffiLib ->
+                uniffiCheckContractApiVersion(lib)
+                {%- if !config.omit_checksums() %}
+                uniffiCheckApiChecksums(lib)
+                {%- endif %}
+            }
+        }
+
+        /** The library, once it has passed the checks. */
+        internal suspend fun ready(): UniffiLib = CHECKED.await()
+        {%- else %}
         internal val INSTANCE: UniffiLib by lazy {
             UniffiLibInstance(
                 uniffiRegisterWasm("{{ ci.namespace() }}", "{{ config.cdylib_name() }}", UNIFFI_PLAYER_DEFINITIONS)
@@ -48,6 +73,7 @@ internal interface UniffiLib {
                 {% endfor -%}
             }
         }
+        {%- endif %}
         {% if ci.contains_object_types() %}
         // The Cleaner for the whole library
         internal val CLEANER: UniffiCleaner by lazy {
@@ -76,20 +102,20 @@ internal class UniffiLibInstance(private val raw: dynamic) : UniffiLib {
     {% endfor %}
 }
 
-private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
+private {% if config.async_delivery() %}suspend {% endif %}fun uniffiCheckContractApiVersion(lib: UniffiLib) {
     // Get the bindings contract version from our ComponentInterface
     val bindings_contract_version = {{ ci.uniffi_contract_version() }}
     // Get the scaffolding contract version by calling the into the dylib
-    val scaffolding_contract_version = lib.{{ ci.ffi_uniffi_contract_version().name() }}()
+    val scaffolding_contract_version = lib.{{ ci.ffi_uniffi_contract_version().name() }}(){% if config.async_delivery() %}.await(){% endif %}
     if (bindings_contract_version != scaffolding_contract_version) {
         throw RuntimeException("UniFFI contract version mismatch: try cleaning and rebuilding your project")
     }
 }
 {% if !config.omit_checksums() %}
 @Suppress("UNUSED_PARAMETER")
-private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+private {% if config.async_delivery() %}suspend {% endif %}fun uniffiCheckApiChecksums(lib: UniffiLib) {
     {%- for (name, expected_checksum) in ci.iter_checksums() %}
-    if (lib.{{ name }}() != {{ expected_checksum }}.toShort()) {
+    if (lib.{{ name }}(){% if config.async_delivery() %}.await(){% endif %} != {{ expected_checksum }}.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     {%- endfor %}

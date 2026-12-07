@@ -30,6 +30,15 @@
 
 {%- macro to_raw_ffi_call(func) -%}
     {%- call byref_bytes_open(func) %}{% endcall %}
+    {%- if module_name == "js" && config.async_delivery() %}
+    {#- The library answers from a worker, so the call returns a promise of its result. #}
+    uniffiRustCallAwait(
+    {%- match func.throws_type() %}
+    {%- when Some with (e) %}{{ e|type_name(ci) }}ErrorHandler
+    {%- else %}UniffiNullRustCallStatusErrorHandler
+    {%- endmatch %}) { _status ->
+    UniffiLib.ready().{{ func.ffi_func().name() }}(
+    {%- else %}
     {%- match func.throws_type() %}
     {%- when Some with (e) %}
     uniffiRustCallWithError({{ e|type_name(ci) }}ErrorHandler)
@@ -37,6 +46,7 @@
     uniffiRustCall()
     {%- endmatch %} { _status ->
     UniffiLib.INSTANCE.{{ func.ffi_func().name() }}(
+    {%- endif %}
         {%- match func.self_type() %}
         {%- when Some(Type::Object { .. }) %}
         it,
@@ -181,7 +191,7 @@
 {%- match callable.self_type() %}
 {%- when Some(Type::Object { .. }) %}
             callWithHandle { thisHandle ->
-                UniffiLib.INSTANCE.{{ callable.ffi_func().name() }}(
+                {% if config.async_delivery() %}UniffiLib.ready(){% else %}UniffiLib.INSTANCE{% endif %}.{{ callable.ffi_func().name() }}(
                     thisHandle,
                     {% call arg_list_lowered(callable) %}{% endcall %}
                     uniffiCallStatus,
@@ -189,14 +199,14 @@
                 )
             }
 {%- when Some(self_type) %}
-            UniffiLib.INSTANCE.{{ callable.ffi_func().name() }}(
+            {% if config.async_delivery() %}UniffiLib.ready(){% else %}UniffiLib.INSTANCE{% endif %}.{{ callable.ffi_func().name() }}(
                 {{ self_type|lower_fn }}(uniffiSelf),
                 {% call arg_list_lowered(callable) %}{% endcall %}
                 uniffiCallStatus,
                 uniffiSignal,
             )
 {%- when None %}
-            UniffiLib.INSTANCE.{{ callable.ffi_func().name() }}(
+            {% if config.async_delivery() %}UniffiLib.ready(){% else %}UniffiLib.INSTANCE{% endif %}.{{ callable.ffi_func().name() }}(
                 {% call arg_list_lowered(callable) %}{% endcall %}
                 uniffiCallStatus,
                 uniffiSignal,

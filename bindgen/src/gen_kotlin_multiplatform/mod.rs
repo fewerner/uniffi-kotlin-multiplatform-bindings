@@ -723,6 +723,8 @@ impl JsKotlinWrapper<'_> {
     /// The Kotlin return type of `func` in `UniffiLib`.
     ///
     /// The entry of a function that starts a future returns a promise of the completed value.
+    /// With `async_delivery`, every other function returns a promise too, except those cloning
+    /// and freeing handles, see [`JsDelivery::Now`].
     pub fn js_return_type(&self, func: &FfiFunction) -> String {
         let value = |ret: Option<&FfiType>| match ret {
             Some(ret) => KotlinCodeOracle.ffi_type_label_by_value(ret, self.ci),
@@ -732,7 +734,8 @@ impl JsKotlinWrapper<'_> {
             JsDelivery::AsyncEntry(entry) => {
                 format!("kotlin.js.Promise<{}>", value(entry.ret.as_ref()))
             }
-            JsDelivery::Direct => value(func.return_type()),
+            JsDelivery::Promise => format!("kotlin.js.Promise<{}>", value(func.return_type())),
+            JsDelivery::Direct | JsDelivery::Now => value(func.return_type()),
         }
     }
 
@@ -777,6 +780,25 @@ impl JsKotlinWrapper<'_> {
                     "{call}.unsafeCast<kotlin.js.Promise<Any?>>().then {{ value -> {lift} }}"
                 ))
             }
+            JsDelivery::Promise => {
+                let lift = match func.return_type() {
+                    Some(_) => lift_sync("value").map_err(to_askama)?,
+                    None => "Unit".to_owned(),
+                };
+                Ok(format!("uniffiLiftLater({call}) {{ value -> {lift} }}"))
+            }
+            JsDelivery::Now => {
+                // A clone of a handle is the same handle, and freeing one returns nothing.
+                let unanswered = match func.return_type() {
+                    Some(_) => args[0].clone(),
+                    None => "null".to_owned(),
+                };
+                js::lift(
+                    func.return_type(),
+                    &format!("uniffiResultNow({call}, {unanswered})"),
+                )
+                .map_err(to_askama)
+            }
         }
     }
 
@@ -784,7 +806,18 @@ impl JsKotlinWrapper<'_> {
         if let Some(entry) = player::async_entries(self.ci).remove(func.name()) {
             return JsDelivery::AsyncEntry(entry);
         }
-        JsDelivery::Direct
+        if !self.config.async_delivery() {
+            return JsDelivery::Direct;
+        }
+        let handle_function = self.ci.object_definitions().iter().any(|obj| {
+            func.name() == obj.ffi_object_clone().name()
+                || func.name() == obj.ffi_object_free().name()
+        });
+        if handle_function {
+            JsDelivery::Now
+        } else {
+            JsDelivery::Promise
+        }
     }
 }
 
@@ -794,7 +827,13 @@ enum JsDelivery {
     Direct,
     /// The player's entry runs the future and returns a promise of its completed value.
     AsyncEntry(player::AsyncEntry),
+    /// With `async_delivery`: the worker answers later, so the result is a promise.
+    Promise,
+    /// With `async_delivery`: the bindings need the result right away, as when cloning or
+    /// freeing a handle. The worker doesn't answer in time, so the bindings go on without it.
+    Now,
 }
+
 /// Fails if Rust would call a synchronous method implemented in Kotlin.
 ///
 /// With `async_delivery`, Rust runs behind a message port, where a synchronous callback has no
