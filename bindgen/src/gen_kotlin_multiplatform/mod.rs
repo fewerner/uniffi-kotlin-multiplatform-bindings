@@ -165,6 +165,8 @@ pub struct Config {
     pub(super) external_packages: HashMap<String, String>,
     #[serde(default)]
     kotlin_target_version: Option<String>,
+    #[serde(default)]
+    async_delivery: bool,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -254,6 +256,11 @@ impl Config {
     pub fn omit_checksums(&self) -> bool {
         self.omit_checksums
     }
+    /// Whether every call into Rust suspends, as it must when the player answers over a
+    /// message port: functions, methods and constructors, on every target.
+    pub fn async_delivery(&self) -> bool {
+        self.async_delivery
+    }
     /// Whether to use kotlinx Serializable annotation on the data class
     pub fn generate_serializable_records(&self) -> bool {
         self.generate_serializable_records.unwrap_or(false)
@@ -335,6 +342,10 @@ pub fn generate_bindings(
     config: &Config,
     ci: &ComponentInterface,
 ) -> Result<MultiplatformBindings> {
+    if config.async_delivery() {
+        check_async_delivery(ci)?;
+    }
+
     let common = CommonKotlinWrapper::new("common", config.clone(), ci)
         .render()
         .context("failed to render common Kotlin bindings")?;
@@ -767,6 +778,34 @@ enum JsDelivery {
     Direct,
     /// The player's entry runs the future and returns a promise of its completed value.
     AsyncEntry(player::AsyncEntry),
+}
+/// Fails if Rust would call a synchronous method implemented in Kotlin.
+///
+/// With `async_delivery`, Rust runs behind a message port, where a synchronous callback has no
+/// way to wait for the reply.
+fn check_async_delivery(ci: &ComponentInterface) -> Result<()> {
+    let callback_interfaces = ci
+        .callback_interface_definitions()
+        .iter()
+        .flat_map(|cbi| cbi.methods().into_iter().map(move |m| (cbi.name(), m)));
+    let foreign_traits = ci
+        .object_definitions()
+        .iter()
+        .filter(|obj| obj.has_callback_interface())
+        .flat_map(|obj| obj.methods().into_iter().map(move |m| (obj.name(), m)));
+    let sync_methods: Vec<String> = callback_interfaces
+        .chain(foreign_traits)
+        .filter(|(_, method)| !method.is_async())
+        .map(|(interface, method)| format!("{interface}::{}", method.name()))
+        .collect();
+    if !sync_methods.is_empty() {
+        bail!(
+            "async_delivery needs the methods Kotlin implements to be async in Rust, but these are \
+             synchronous: {}",
+            sync_methods.join(", ")
+        );
+    }
+    Ok(())
 }
 
 #[derive(Template)]
@@ -1624,6 +1663,43 @@ mod filters {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    fn interface(udl: &str) -> ComponentInterface {
+        let mut ci = ComponentInterface::from_webidl(udl, "probe").unwrap();
+        ci.derive_ffi_funcs().unwrap();
+        ci
+    }
+
+    #[test]
+    fn async_delivery_rejects_synchronous_callback_methods() {
+        let ci = interface(
+            r#"
+            namespace probe {};
+            callback interface Listener {
+                void heard(string message);
+                [Async]
+                void later();
+            };
+        "#,
+        );
+        let error = check_async_delivery(&ci).unwrap_err().to_string();
+        assert!(error.contains("Listener::heard"), "{error}");
+        assert!(!error.contains("Listener::later"), "{error}");
+    }
+
+    #[test]
+    fn async_delivery_accepts_async_callback_methods() {
+        let ci = interface(
+            r#"
+            namespace probe {};
+            callback interface Listener {
+                [Async]
+                void later();
+            };
+        "#,
+        );
+        check_async_delivery(&ci).unwrap();
+    }
 
     #[test]
     fn test_kotlin_version() {
