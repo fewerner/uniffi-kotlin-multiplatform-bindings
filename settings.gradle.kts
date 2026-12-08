@@ -64,6 +64,7 @@ include(":tests:uniffi:struct-default-values")
 include(":tests:uniffi:trait-methods")
 include(":tests:uniffi:type-limits")
 include(":tests:uniffi:wasm-bindgen")
+include(":tests:js-consumer")
 
 include(":examples:custom-types")
 include(":examples:quickstart")
