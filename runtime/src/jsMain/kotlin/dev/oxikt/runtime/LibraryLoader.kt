@@ -163,7 +163,8 @@ fun uniffiRegisterWasm(
     if (asyncDelivery) {
         throw InternalException(
             "The bindings for '$componentName' call the wasm library '$cdylibName' in a worker, " +
-                "but it isn't connected. Connect it with `uniffiConnectWasm` before using the bindings."
+                "but it isn't connected. Start its worker with the generated `startWasmWorker()`, or " +
+                "connect it with `uniffiConnectWasm`, before using the bindings."
         )
     }
     val module = openedModules[cdylibName] ?: throw InternalException(

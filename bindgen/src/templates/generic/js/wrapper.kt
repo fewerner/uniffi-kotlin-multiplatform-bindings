@@ -34,6 +34,24 @@ import kotlinx.coroutines.await
 
 // Public interface members begin here.
 {{ type_helper_code }}
+{%- if config.async_delivery() %}
+
+/**
+ * Opens {{ config.cdylib_name() }}.wasm in a dedicated worker, and has these bindings call it there.
+ *
+ * Call it before anything else in the library. Calling it again waits for the same worker. The
+ * `.wasm` and the worker script are looked up next to the module these bindings are compiled
+ * into, where the OxiKT Gradle plugin puts them.
+ */
+suspend fun startWasmWorker() {
+    uniffiStartWasmWorker(
+        "{{ config.cdylib_name() }}",
+        js("new URL('./{{ config.cdylib_name() }}.wasm', import.meta.url)"),
+    ) {
+        js("new Worker(new URL('./{{ config.cdylib_name() }}-worker.mjs', import.meta.url), { type: 'module' })")
+    }
+}
+{%- endif %}
 
 {% import "macros.kt" as kt %}
 

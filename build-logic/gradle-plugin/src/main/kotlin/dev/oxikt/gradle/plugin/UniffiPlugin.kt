@@ -852,7 +852,7 @@ class UniffiPlugin : Plugin<Project> {
         }
         val assembledWasmDirectory = assembleWasm.flatMap { it.outputDirectory }
 
-        // The test hook finds the files next to its module, so each Kotlin/JS output of this
+        // The bindings find the files next to their module, so each Kotlin/JS output of this
         // project gets them, the test bundle's input too.
         jsTarget.compilations.configureEach { compilation ->
             compilation.binaries.configureEach { binary ->
