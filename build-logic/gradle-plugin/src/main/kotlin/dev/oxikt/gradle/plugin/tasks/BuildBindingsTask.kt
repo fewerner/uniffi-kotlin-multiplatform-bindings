@@ -103,6 +103,13 @@ abstract class BuildBindingsTask : DefaultTask() {
     @get:OutputDirectory
     abstract val nativeInteropHeadersDir: DirectoryProperty
 
+    /**
+     * Where the signature table of a library whose bindings use `async_delivery` goes, as
+     * `<cdylib>-player-definitions.mjs`, for the receiver in the thread that opens the `.wasm`.
+     */
+    @get:OutputDirectory
+    abstract val jsPlayerDir: DirectoryProperty
+
     @get:Inject
     abstract val fileSystemOperations: FileSystemOperations
 
@@ -114,6 +121,7 @@ abstract class BuildBindingsTask : DefaultTask() {
         nativeMainDir.convention(bindingsDirectory.dir("nativeMain"))
         jsMainDir.convention(bindingsDirectory.dir("jsMain"))
         nativeInteropHeadersDir.convention(bindingsDirectory.dir("nativeInterop/cinterop/headers"))
+        jsPlayerDir.convention(bindingsDirectory.dir("jsPlayer"))
         metadataNoDeps.convention(false)
     }
 
@@ -131,6 +139,9 @@ abstract class BuildBindingsTask : DefaultTask() {
         val targetPackage = metadata.targetPackage(packageDirectory.asFile.get())
 
         buildBindings(targetPackage.targets[0].name)
+        // The bindgen only writes a signature table for bindings with `async_delivery`, but the
+        // tasks reading the directory need it to exist.
+        jsPlayerDir.get().asFile.mkdirs()
 
         if (formatCode.get()) {
             formatBindings()

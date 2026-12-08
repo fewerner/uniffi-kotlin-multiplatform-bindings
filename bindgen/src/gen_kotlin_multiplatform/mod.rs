@@ -29,6 +29,7 @@ mod js;
 mod miscellany;
 mod object;
 mod player;
+pub use player::library_player_definitions;
 mod primitives;
 mod record;
 mod variant;
@@ -167,6 +168,10 @@ pub struct Config {
     kotlin_target_version: Option<String>,
     #[serde(default)]
     async_delivery: bool,
+    /// The signature table of the whole library, which the JS bindings use with
+    /// `async_delivery`. It isn't configured, see [`Config::set_library_player_definitions`].
+    #[serde(skip)]
+    library_player_definitions: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -202,6 +207,12 @@ impl CustomTypeConfig {
 }
 
 impl Config {
+    /// Has the JS bindings use the signature table of the whole library, `definitions`, instead
+    /// of their namespace's, see [`player::library_player_definitions`].
+    pub fn set_library_player_definitions(&mut self, definitions: String) {
+        self.library_player_definitions = Some(definitions);
+    }
+
     // We insist someone has already configured us - any defaults we supply would be wrong.
     pub fn package_name(&self) -> String {
         self.package_name
@@ -697,9 +708,14 @@ impl JsKotlinWrapper<'_> {
     }
 
     /// The player's signature table, as the contents of a Kotlin raw string.
+    ///
+    /// It's the library's if there is one, see [`Config::set_library_player_definitions`].
     pub fn js_player_definitions(&self) -> askama::Result<String> {
-        let table =
-            player::player_definitions(self.ci).map_err(|e| uniffi_bindgen::to_askama_error(&e))?;
+        let table = match &self.config.library_player_definitions {
+            Some(table) => table.clone(),
+            None => player::player_definitions(self.ci)
+                .map_err(|e| uniffi_bindgen::to_askama_error(&e))?,
+        };
         // Raw strings still expand templates; UniFFI's names never contain `$`, but be safe.
         Ok(table.replace('$', "${'$'}"))
     }

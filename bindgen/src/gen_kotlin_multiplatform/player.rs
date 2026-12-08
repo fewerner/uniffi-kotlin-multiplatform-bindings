@@ -22,6 +22,39 @@ const OUT_RETURN_ARGUMENTS: &[&str] = &["uniffi_out_return", "uniffi_out_dropped
 /// whether a crate uses it or not, and the player lays out each listed struct at registration,
 /// failing on field types it doesn't support (such as `Int16`) even if no call ever needs them.
 pub fn player_definitions(ci: &ComponentInterface) -> Result<String> {
+    Ok(serde_json::to_string(&player_table(ci))?)
+}
+
+/// The signature table of every namespace in a library, as JSON.
+///
+/// With `async_delivery`, the bindings can call a library that another thread opened, through
+/// one channel for the whole library: messages on two channels aren't ordered, so a call through
+/// one namespace's channel could overtake a handle clone sent through another's. Both ends of
+/// that channel are built from this table.
+pub fn library_player_definitions<'a>(
+    cis: impl IntoIterator<Item = &'a ComponentInterface>,
+) -> Result<String> {
+    let mut library = Map::new();
+    for ci in cis {
+        let Value::Object(table) = player_table(ci) else {
+            unreachable!("a signature table is an object")
+        };
+        for (key, value) in table {
+            match (library.get_mut(&key), value) {
+                // Every crate in a library exports the same `rustbuffer_*` functions under its
+                // own name, so any crate's will do.
+                (Some(_), _) if key == "symbols" => {}
+                (Some(Value::Object(entries)), Value::Object(more)) => entries.extend(more),
+                (_, value) => {
+                    library.insert(key, value);
+                }
+            }
+        }
+    }
+    Ok(serde_json::to_string(&library)?)
+}
+
+fn player_table(ci: &ComponentInterface) -> Value {
     let async_entries = async_entries(ci);
     let mut functions = Map::new();
     let mut all_callbacks = HashMap::new();
@@ -83,7 +116,7 @@ pub fn player_definitions(ci: &ComponentInterface) -> Result<String> {
         "callbacks": callbacks,
         "structs": structs,
     });
-    Ok(serde_json::to_string(&table)?)
+    table
 }
 
 /// Whether `function` is one of the `rustbuffer_*` exports, which stay out of `functions`. The
@@ -268,6 +301,39 @@ mod test {
         let mut ci = ComponentInterface::from_webidl(udl, "probe").unwrap();
         ci.derive_ffi_funcs().unwrap();
         serde_json::from_str(&player_definitions(&ci).unwrap()).unwrap()
+    }
+
+    fn interface(udl: &str, crate_name: &str) -> ComponentInterface {
+        let mut ci = ComponentInterface::from_webidl(udl, crate_name).unwrap();
+        ci.derive_ffi_funcs().unwrap();
+        ci
+    }
+
+    /// One sender and receiver serve every namespace in a library, so its table has every
+    /// namespace's functions, and the `rustbuffer_*` symbols of one of them.
+    #[test]
+    fn a_library_table_has_every_namespaces_functions() {
+        let first = interface("namespace first { u8 one(); };", "first");
+        let second = interface("namespace second { u8 two(); };", "second");
+        let table: Value =
+            serde_json::from_str(&library_player_definitions([&first, &second]).unwrap()).unwrap();
+
+        let functions = table["functions"].as_object().unwrap();
+        for function in [
+            first.get_function_definition("one"),
+            second.get_function_definition("two"),
+        ] {
+            let name = function.unwrap().ffi_func().name().to_owned();
+            assert!(
+                functions.contains_key(&name),
+                "{name} missing from {:?}",
+                functions.keys()
+            );
+        }
+        assert_eq!(
+            table["symbols"]["rustbuffer_alloc"],
+            "ffi_first_rustbuffer_alloc"
+        );
     }
 
     #[test]
