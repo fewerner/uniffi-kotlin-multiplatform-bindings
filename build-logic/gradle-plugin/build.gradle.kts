@@ -68,6 +68,10 @@ gradlePlugin {
             id = "dev.oxikt.gradle.plugin"
             implementationClass = "dev.oxikt.gradle.plugin.UniffiPlugin"
         }
+        create("dev.oxikt.wasm-consumer") {
+            id = "dev.oxikt.wasm-consumer"
+            implementationClass = "dev.oxikt.gradle.plugin.JsWasmConsumerPlugin"
+        }
     }
 }
 

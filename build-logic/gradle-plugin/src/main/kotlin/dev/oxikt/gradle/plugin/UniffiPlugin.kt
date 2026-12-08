@@ -117,6 +117,8 @@ class UniffiPlugin : Plugin<Project> {
         // Create the DSL extensions
         uniffiExtension = project.extensions.create("uniffi", UniffiExtension::class.java)
         cargoExtension = project.extensions.create("cargo", CargoExtension::class.java)
+        // Kotlin/JS outputs get the `.wasm`s of the dependencies with Rust bindings.
+        project.pluginManager.apply(JsWasmConsumerPlugin::class.java)
 
         // Check if -PreleaseBuild=true is set
         val isRelease =
@@ -829,8 +831,11 @@ class UniffiPlugin : Plugin<Project> {
      * Wires the Kotlin/JS bindings and the crate's `.wasm` into a `js` target.
      *
      * The `.wasm` is assembled in `build/uniffi/jsWasm` with the files next to it, see
-     * [AssembleJsWasmTask], for the app to load with `uniffiOpenWasm` or `uniffiStartWasmWorker`. Tests
-     * get it opened for them by a generated Mocha root hook, see [GenerateJsTestSetupTask].
+     * [AssembleJsWasmTask], and copied next to every Kotlin/JS output of this project and of the
+     * projects that depend on it and apply the plugin, see [JsWasmConsumerPlugin]. Apps load it
+     * from there with the
+     * generated `startWasmWorker`, `uniffiOpenWasm` or `uniffiStartWasmWorker`. Tests get it
+     * opened for them by a generated Mocha root hook, see [GenerateJsTestSetupTask].
      */
     private fun Project.configureJsTarget(
         jsTarget: KotlinJsIrTarget,
@@ -854,7 +859,7 @@ class UniffiPlugin : Plugin<Project> {
 
         // The bindings find the files next to their module, so each Kotlin/JS output of this
         // project gets them, the test bundle's input too. Projects that depend on this one get
-        // them from the configuration below.
+        // them from the configuration below, see [JsWasmConsumerPlugin].
         jsTarget.compilations.configureEach { compilation ->
             compilation.binaries.configureEach { binary ->
                 binary.linkSyncTask.configure { sync -> sync.from.from(assembledWasmDirectory) }
@@ -892,9 +897,8 @@ class UniffiPlugin : Plugin<Project> {
         }
 
         // The assembled files are published next to the klib, as `<artifact>-<version>-wasm.zip`,
-        // which has no other way to carry them. Apps put them wherever they serve files, and open
-        // the `.wasm` from there with `uniffiOpenWasm`, passing the glue they import themselves, or
-        // with `async_delivery`, in the worker that comes along, see `uniffiStartWasmWorker`.
+        // which has no other way to carry them. Projects that depend on the published library
+        // unpack it next to their Kotlin/JS outputs, see [JsWasmConsumerPlugin].
         val wasmZip = tasks.register(Tasks.ZIP_JS_WASM, Zip::class.java) { task ->
             task.from(assembledWasmDirectory)
             task.archiveBaseName.set(this@configureJsTarget.name)
