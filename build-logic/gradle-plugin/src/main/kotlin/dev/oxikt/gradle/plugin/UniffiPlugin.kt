@@ -853,11 +853,20 @@ class UniffiPlugin : Plugin<Project> {
         val assembledWasmDirectory = assembleWasm.flatMap { it.outputDirectory }
 
         // The bindings find the files next to their module, so each Kotlin/JS output of this
-        // project gets them, the test bundle's input too.
+        // project gets them, the test bundle's input too. Projects that depend on this one get
+        // them from the configuration below.
         jsTarget.compilations.configureEach { compilation ->
             compilation.binaries.configureEach { binary ->
                 binary.linkSyncTask.configure { sync -> sync.from.from(assembledWasmDirectory) }
             }
+        }
+        configurations.create(Configurations.JS_WASM_ELEMENTS) { configuration ->
+            configuration.description = "The .wasm and the files next to it, for the Kotlin/JS outputs of projects that depend on this one."
+            configuration.isCanBeResolved = false
+            configuration.attributes { attributes ->
+                attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, Usages.JS_WASM))
+            }
+            configuration.outgoing.artifact(assembledWasmDirectory)
         }
 
         val testSetup = tasks.register(Tasks.GENERATE_JS_TEST_SETUP, GenerateJsTestSetupTask::class.java) { task ->

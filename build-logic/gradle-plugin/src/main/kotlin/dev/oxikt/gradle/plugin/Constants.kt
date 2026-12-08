@@ -29,6 +29,12 @@ internal object Plugins {
 
 internal object Configurations {
     const val ANDROID_HOST_TEST_LIBRARIES = "uniffiAndroidHostTestLibraries"
+    const val JS_WASM_ELEMENTS = "uniffiJsWasmElements"
+}
+
+internal object Usages {
+    /** The assembled directory a project with Rust bindings offers the projects in the build that depend on it. */
+    const val JS_WASM = "oxikt-js-wasm"
 }
 
 internal object Tasks {
