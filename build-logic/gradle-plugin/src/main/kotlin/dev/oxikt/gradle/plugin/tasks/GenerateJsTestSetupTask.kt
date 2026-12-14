@@ -21,8 +21,8 @@ import org.gradle.api.tasks.TaskAction
  * use, and tests in `commonTest` can't await anything first. So the file registers a Mocha root
  * hook, which Mocha awaits before the first test.
  *
- * The files the hook needs sit next to the compiled tests, so it finds them by relative URLs.
- * webpack bundles what they point to, and Karma serves it.
+ * The assembled files sit next to the compiled tests, see [AssembleJsWasmTask], so the hook finds
+ * them by relative URLs. webpack bundles what they point to, and Karma serves it.
  */
 @CacheableTask
 abstract class GenerateJsTestSetupTask : DefaultTask() {
@@ -34,7 +34,7 @@ abstract class GenerateJsTestSetupTask : DefaultTask() {
     @get:Input
     abstract val wasmFileName: Property<String>
 
-    /** Where the `.wasm` is staged, with the wasm-bindgen glue next to it if the crate needs it. */
+    /** Where the `.wasm` is assembled with the files next to it, see [AssembleJsWasmTask]. */
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val wasmDirectory: DirectoryProperty
@@ -57,7 +57,8 @@ abstract class GenerateJsTestSetupTask : DefaultTask() {
     @TaskAction
     fun generate() {
         val cdylib = cdylibName.get()
-        val glue = "${cdylib}_bg.js".takeIf { wasmDirectory.get().asFile.resolve(it).exists() }
+        val directory = wasmDirectory.get().asFile
+        val glue = AssembleJsWasmTask.glueName(cdylib).takeIf { directory.resolve(it).exists() }
         // A literal import, which webpack bundles.
         val glueImport = glue?.let { "js(\"import('./$it')\").unsafeCast<Promise<dynamic>>().await()" } ?: "null"
 

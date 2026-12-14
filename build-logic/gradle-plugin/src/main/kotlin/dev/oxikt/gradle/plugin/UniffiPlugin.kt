@@ -12,6 +12,7 @@ import dev.oxikt.gradle.plugin.model.CargoMetadata
 import dev.oxikt.gradle.plugin.model.CrateType
 import dev.oxikt.gradle.plugin.services.CargoMetadataService
 import dev.oxikt.gradle.plugin.services.CargoWorkspaceService
+import dev.oxikt.gradle.plugin.tasks.AssembleJsWasmTask
 import dev.oxikt.gradle.plugin.tasks.BuildBindingsTask
 import dev.oxikt.gradle.plugin.tasks.CargoBuildAliasTask
 import dev.oxikt.gradle.plugin.tasks.CargoBuildTask
@@ -266,6 +267,7 @@ class UniffiPlugin : Plugin<Project> {
                             jsMain = kmpExtension.sourceSets.maybeCreate("jsMain"),
                             jsTest = kmpExtension.sourceSets.maybeCreate("jsTest"),
                             bindingsDir = buildBindingsTask.flatMap { it.jsMainDir },
+                            playerDir = buildBindingsTask.flatMap { it.jsPlayerDir },
                             wasmTask = wasmTask,
                             wasmFile = wasmTask.flatMap { it.outputFile },
                             cdylibName = cargoInfo.libraryName,
@@ -826,7 +828,8 @@ class UniffiPlugin : Plugin<Project> {
     /**
      * Wires the Kotlin/JS bindings and the crate's `.wasm` into a `js` target.
      *
-     * The `.wasm` is staged in `build/uniffi/wasm` for the app to load with `uniffiOpenWasm`. Tests
+     * The `.wasm` is assembled in `build/uniffi/jsWasm` with the files next to it, see
+     * [AssembleJsWasmTask], for the app to load with `uniffiOpenWasm` or `uniffiStartWasmWorker`. Tests
      * get it opened for them by a generated Mocha root hook, see [GenerateJsTestSetupTask].
      */
     private fun Project.configureJsTarget(
@@ -834,24 +837,33 @@ class UniffiPlugin : Plugin<Project> {
         jsMain: KotlinSourceSet,
         jsTest: KotlinSourceSet,
         bindingsDir: Provider<Directory>,
+        playerDir: Provider<Directory>,
         wasmTask: TaskProvider<StageWasmTask>,
         wasmFile: Provider<RegularFile>,
         cdylibName: Provider<String>,
     ) {
         jsMain.kotlin.srcDir(bindingsDir)
 
-        // The test hook finds the staged files next to its module, so each Kotlin/JS output of
-        // this project gets them, the test bundle's input too.
+        val assembleWasm = tasks.register(Tasks.ASSEMBLE_JS_WASM, AssembleJsWasmTask::class.java) { task ->
+            task.cdylibName.set(cdylibName)
+            task.wasmDirectory.set(wasmTask.flatMap { it.outputDirectory })
+            task.playerDirectory.set(playerDir)
+            task.outputDirectory.convention(layout.buildDirectory.dir("$PREFIX/jsWasm"))
+        }
+        val assembledWasmDirectory = assembleWasm.flatMap { it.outputDirectory }
+
+        // The test hook finds the files next to its module, so each Kotlin/JS output of this
+        // project gets them, the test bundle's input too.
         jsTarget.compilations.configureEach { compilation ->
             compilation.binaries.configureEach { binary ->
-                binary.linkSyncTask.configure { sync -> sync.from.from(wasmTask.flatMap { it.outputDirectory }) }
+                binary.linkSyncTask.configure { sync -> sync.from.from(assembledWasmDirectory) }
             }
         }
 
         val testSetup = tasks.register(Tasks.GENERATE_JS_TEST_SETUP, GenerateJsTestSetupTask::class.java) { task ->
             task.cdylibName.set(cdylibName)
             task.wasmFileName.set(wasmFile.map { it.asFile.name })
-            task.wasmDirectory.set(wasmTask.flatMap { it.outputDirectory })
+            task.wasmDirectory.set(assembledWasmDirectory)
             task.outputDirectory.convention(layout.buildDirectory.dir("$PREFIX/jsTestSetup"))
             task.projectKarmaConfig.from(fileTree(layout.projectDirectory.dir("karma.config.d")))
             task.karmaConfigDirectory.convention(layout.buildDirectory.dir("$PREFIX/karma.config.d"))
@@ -870,11 +882,12 @@ class UniffiPlugin : Plugin<Project> {
             }
         }
 
-        // The staged files are published next to the klib, as `<artifact>-<version>-wasm.zip`, which
-        // has no other way to carry them. Apps put them wherever they serve files, and open the
-        // `.wasm` from there with `uniffiOpenWasm`, passing the glue they import themselves.
+        // The assembled files are published next to the klib, as `<artifact>-<version>-wasm.zip`,
+        // which has no other way to carry them. Apps put them wherever they serve files, and open
+        // the `.wasm` from there with `uniffiOpenWasm`, passing the glue they import themselves, or
+        // with `async_delivery`, in the worker that comes along, see `uniffiStartWasmWorker`.
         val wasmZip = tasks.register(Tasks.ZIP_JS_WASM, Zip::class.java) { task ->
-            task.from(wasmTask.flatMap { it.outputDirectory })
+            task.from(assembledWasmDirectory)
             task.archiveBaseName.set(this@configureJsTarget.name)
             task.archiveClassifier.set("wasm")
             task.destinationDirectory.set(layout.buildDirectory.dir("$PREFIX/distributions"))

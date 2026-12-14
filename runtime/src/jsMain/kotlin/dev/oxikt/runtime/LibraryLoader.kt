@@ -73,8 +73,8 @@ fun uniffiConnectWasm(cdylibName: String, port: dynamic) {
  * Starts a dedicated worker that opens the `.wasm` of [cdylibName], and has the bindings call it
  * there through [uniffiConnectWasm].
  *
- * [createWorker] starts the worker from a script that opens the `.wasm` it's sent and answers on
- * the port it's sent. It's the caller's code so that a bundler sees the
+ * [createWorker] starts the worker from `<cdylibName>-worker.mjs`, which the Gradle plugin puts
+ * next to the `.wasm`. It's the caller's code so that a bundler sees the
  * `new Worker(new URL(..., import.meta.url))` it needs to bundle the script. [source] is the
  * `.wasm`'s URL, which is compiled on this thread so that a relative URL resolves against the
  * page, or its bytes, or a compiled `WebAssembly.Module`.

@@ -43,6 +43,7 @@ internal object Tasks {
     const val STAGE_JS_WASM = "stageUniffiJsWasm"
     const val GENERATE_JS_TEST_SETUP = "generateUniffiJsTestSetup"
     const val ZIP_JS_WASM = "zipUniffiJsWasm"
+    const val ASSEMBLE_JS_WASM = "assembleUniffiJsWasm"
 
     fun cargoBuild(
         target: BuildTarget.RustTarget,
