@@ -62,6 +62,8 @@ thiserror = "1"
 tokio = "1"
 # The feature only has an effect on wasm32, where the fixtures run single-threaded in the wasm player.
 uniffi = { version = "0.32.0", features = ["wasm-unstable-single-threaded"] }
+# The wasm player's helper crate, for the fixtures on JS.
+uniffi-runtime-wasm = "0.31.0-8"
 uniffi_bindgen = "0.32.0"
 uniffi_macros = "0.32.0"
 uniffi_meta = "0.32.0"
