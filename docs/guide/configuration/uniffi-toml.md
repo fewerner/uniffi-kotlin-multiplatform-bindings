@@ -77,4 +77,6 @@ Kotlin can't make every declaration suspend:
   isn't `Comparable`.
 
 Rust can't wait for a Kotlin reply either, so every method of a callback interface or a trait
-implemented in Kotlin has to be `async` in Rust. Generating the bindings fails otherwise.
+implemented in Kotlin has to be `async` in Rust. And a worker doesn't share memory with the page,
+so functions can't borrow bytes (`&[u8]` in Rust, `[ByRef] bytes` in UDL). Generating the bindings
+fails otherwise.

@@ -834,10 +834,11 @@ enum JsDelivery {
     Now,
 }
 
-/// Fails if Rust would call a synchronous method implemented in Kotlin.
+/// Fails if Rust would call a synchronous method implemented in Kotlin, or if a function borrows
+/// bytes.
 ///
 /// With `async_delivery`, Rust runs behind a message port, where a synchronous callback has no
-/// way to wait for the reply.
+/// way to wait for the reply, and a borrow of Kotlin's memory can't reach.
 fn check_async_delivery(ci: &ComponentInterface) -> Result<()> {
     let callback_interfaces = ci
         .callback_interface_definitions()
@@ -858,6 +859,23 @@ fn check_async_delivery(ci: &ComponentInterface) -> Result<()> {
             "async_delivery needs the methods Kotlin implements to be async in Rust, but these are \
              synchronous: {}",
             sync_methods.join(", ")
+        );
+    }
+    let borrowing: Vec<String> = ci
+        .iter_ffi_function_definitions()
+        .filter(|func| !player::is_rust_buffer_function(ci, func))
+        .filter(|func| {
+            func.arguments()
+                .iter()
+                .any(|arg| matches!(arg.type_(), FfiType::ForeignBytes))
+        })
+        .map(|func| func.name().to_owned())
+        .collect();
+    if !borrowing.is_empty() {
+        bail!(
+            "async_delivery can't pass borrowed bytes (`&[u8]` in Rust, `[ByRef] bytes` in UDL), \
+             take `Vec<u8>` (`bytes`) instead. These functions borrow bytes: {}",
+            borrowing.join(", ")
         );
     }
     Ok(())
@@ -1740,6 +1758,21 @@ mod test {
         let error = check_async_delivery(&ci).unwrap_err().to_string();
         assert!(error.contains("Listener::heard"), "{error}");
         assert!(!error.contains("Listener::later"), "{error}");
+    }
+
+    #[test]
+    fn async_delivery_rejects_borrowed_bytes() {
+        let ci = interface(
+            r#"
+            namespace probe {
+                u32 length([ByRef] bytes data);
+                u32 owned_length(bytes data);
+            };
+        "#,
+        );
+        let error = check_async_delivery(&ci).unwrap_err().to_string();
+        assert!(error.contains("fn_func_length"), "{error}");
+        assert!(!error.contains("owned_length"), "{error}");
     }
 
     #[test]
