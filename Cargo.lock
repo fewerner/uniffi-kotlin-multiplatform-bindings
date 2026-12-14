@@ -1407,6 +1407,7 @@ version = "0.1.0"
 dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
+ "uniffi-runtime-wasm",
 ]
 
 [[package]]
@@ -1440,6 +1441,12 @@ dependencies = [
  "uniffi",
  "uniffi-kmm-fixture-build-common",
 ]
+
+[[package]]
+name = "uniffi-runtime-wasm"
+version = "0.31.0-8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be469e9708e98309bf7639e11317c2fb308d46d7979d9cd29dd58f789cfe62d8"
 
 [[package]]
 name = "uniffi_bindgen"
