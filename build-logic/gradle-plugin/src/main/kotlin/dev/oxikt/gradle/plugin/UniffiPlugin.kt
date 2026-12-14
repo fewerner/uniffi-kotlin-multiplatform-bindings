@@ -263,6 +263,7 @@ class UniffiPlugin : Plugin<Project> {
                             jsMain = kmpExtension.sourceSets.maybeCreate("jsMain"),
                             jsTest = kmpExtension.sourceSets.maybeCreate("jsTest"),
                             bindingsDir = buildBindingsTask.flatMap { it.jsMainDir },
+                            wasmTask = wasmTask,
                             wasmFile = wasmTask.flatMap { it.outputFile },
                             cdylibName = cargoInfo.libraryName,
                         )
@@ -830,22 +831,24 @@ class UniffiPlugin : Plugin<Project> {
         jsMain: KotlinSourceSet,
         jsTest: KotlinSourceSet,
         bindingsDir: Provider<Directory>,
+        wasmTask: TaskProvider<StageWasmTask>,
         wasmFile: Provider<RegularFile>,
         cdylibName: Provider<String>,
     ) {
         jsMain.kotlin.srcDir(bindingsDir)
 
-        // The test hook finds the `.wasm` next to its module, so each Kotlin/JS output of this
-        // project gets it, the test bundle's input too.
+        // The test hook finds the staged files next to its module, so each Kotlin/JS output of
+        // this project gets them, the test bundle's input too.
         jsTarget.compilations.configureEach { compilation ->
             compilation.binaries.configureEach { binary ->
-                binary.linkSyncTask.configure { sync -> sync.from.from(wasmFile) }
+                binary.linkSyncTask.configure { sync -> sync.from.from(wasmTask.flatMap { it.outputDirectory }) }
             }
         }
 
         val testSetup = tasks.register(Tasks.GENERATE_JS_TEST_SETUP, GenerateJsTestSetupTask::class.java) { task ->
             task.cdylibName.set(cdylibName)
             task.wasmFileName.set(wasmFile.map { it.asFile.name })
+            task.wasmDirectory.set(wasmTask.flatMap { it.outputDirectory })
             task.outputDirectory.convention(layout.buildDirectory.dir("$PREFIX/jsTestSetup"))
             task.projectKarmaConfig.from(fileTree(layout.projectDirectory.dir("karma.config.d")))
             task.karmaConfigDirectory.convention(layout.buildDirectory.dir("$PREFIX/karma.config.d"))
