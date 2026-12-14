@@ -106,6 +106,10 @@ kotlin {
             api(npm("@ubjs/core", libs.versions.ubjs.core.get()))
         }
 
+        jsTest.dependencies {
+            implementation(libs.kotlinx.coroutines.test)
+        }
+
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.test.runner)
         }
