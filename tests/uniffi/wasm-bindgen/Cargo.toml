@@ -15,7 +15,7 @@ uniffi = { workspace = true }
 
 # The wasm player calls the crate through the helper crate's allocator.
 # js-sys makes the crate use wasm-bindgen, whose CLI only accepts modules built with its own
-# version.
+# version. CI installs the CLI at this version, see .github/workflows/run-tests.yml.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3.105"
 uniffi-runtime-wasm = { workspace = true }

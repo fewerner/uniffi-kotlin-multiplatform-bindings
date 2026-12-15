@@ -103,6 +103,17 @@ jobs:
             x86_64-linux-android \
             x86_64-pc-windows-gnu
 
+      - name: Install cargo-binstall
+        uses: cargo-bins/cargo-binstall@v1.30.0
+
+      - name: Install the wasm-bindgen CLI
+        # Staging the .wasm of the wasm-bindgen fixture runs it, at the version the fixture pins, see
+        # tests/uniffi/wasm-bindgen/Cargo.toml. wasm-bindgen publishes static musl builds for Linux.
+        # Without quick-install and compile, a missing build fails here instead of being built.
+        run: |
+          cargo binstall --no-confirm --disable-strategies quick-install,compile \
+            --targets "$(uname -m)-unknown-linux-musl" wasm-bindgen-cli@0.2.128
+
       - name: Install Android SDK
         run: |
           ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
